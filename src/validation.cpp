@@ -1913,6 +1913,11 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_TAPROOT;
     }
 
+    // peercoin: enforce BIP118 (ANYPREVOUT) after the v15 fork
+    if (block_index.pprev && IsProtocolV15(block_index.pprev)) {
+        flags |= SCRIPT_VERIFY_ANYPREVOUT;
+    }
+
     return flags;
 }
 
