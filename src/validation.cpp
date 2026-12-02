@@ -871,7 +871,7 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
 
     // peercoin: verify anyprevout after fork
     if (IsProtocolV15(m_active_chainstate.m_chain.Tip()))
-        scriptVerifyFlags &= SCRIPT_VERIFY_ANYPREVOUT;
+        scriptVerifyFlags |= SCRIPT_VERIFY_ANYPREVOUT;
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -1913,6 +1913,11 @@ static unsigned int GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
         flags |= SCRIPT_VERIFY_TAPROOT;
     }
 
+    // peercoin: enforce BIP118 (ANYPREVOUT) after the v15 fork
+    if (block_index.pprev && IsProtocolV15(block_index.pprev)) {
+        flags |= SCRIPT_VERIFY_ANYPREVOUT;
+    }
+
     return flags;
 }
 
@@ -2118,6 +2123,13 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
     // doesn't invalidate pointers into the vector, and keep txsdata in scope
     // for as long as `control`.
     std::vector<PrecomputedTransactionData> txsdata(block.vtx.size());
+    // `control` MUST be declared after `txsdata`. C++ destroys locals in
+    // reverse order of declaration, so on any early return the
+    // CCheckQueueControl destructor (which calls Wait() to block until all
+    // queued script checks have finished) runs before txsdata is freed.
+    // Declaring it first let background script threads read freed
+    // PrecomputedTransactionData (use-after-free, CVE-2024-52911):
+    // https://bitcoincore.org/en/2026/05/05/disclose-cve-2024-52911
     CCheckQueueControl<CScriptCheck> control(fScriptChecks && parallel_script_checks ? &scriptcheckqueue : nullptr);
 
     std::vector<int> prevheights;
@@ -3438,10 +3450,10 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
             assert(tx_state.GetResult() == TxValidationResult::TX_CONSENSUS);
             return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, tx_state.GetRejectReason(),
                                  strprintf("Transaction check failed (tx hash %s) %s", tx->GetHash().ToString(), tx_state.GetDebugMessage()));
+        }
             // peercoin: check transaction timestamp
             if (block.GetBlockTime() < (int64_t)tx->nTime)
                 return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-tx-time", strprintf("%s : block timestamp earlier than transaction timestamp", __func__));
-        }
     }
     unsigned int nSigOps = 0;
     for (const auto& tx : block.vtx)
@@ -3451,14 +3463,14 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
     if (nSigOps * WITNESS_SCALE_FACTOR > MAX_BLOCK_SIGOPS_COST)
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-sigops", "out-of-bounds SigOpCount");
 
-    if (fCheckPOW && fCheckMerkleRoot)
-        block.fChecked = true;
-
     // peercoin: check block signature
     // Only check block signature if check merkle root, c.f. commit 3cd01fdf
     // rfc6: validate signatures of proof of stake blocks only after 0.8 fork
     if (fCheckMerkleRoot && fCheckSignature && (block.IsProofOfStake() || !IsBTC16BIPsEnabled(block.GetBlockTime())) && !CheckBlockSignature(block))
         return state.Invalid(BlockValidationResult::BLOCK_CONSENSUS, "bad-blk-sign", strprintf("%s : bad block signature", __func__));
+
+    if (fCheckPOW && fCheckMerkleRoot && fCheckSignature)
+        block.fChecked = true;
 
     return true;
 }
