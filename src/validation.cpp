@@ -2389,18 +2389,10 @@ bool PeercoinContextualBlockChecks(const CBlock& block, BlockValidationState& st
         return false; // do not error here as we expect this during initial block download
     }
 
-    // peercoin: check for duplicity of stake
-    if (block.IsProofOfStake()) {
-        std::pair<COutPoint, unsigned int> proofOfStake = block.GetProofOfStake();
-        if (pindex->IsProofOfStake() && proofOfStake.first == pindex->prevoutStake) {
-            LogPrintf("WARNING: %s: duplicate proof-of-stake in block %s, invalidating tip\n", __func__, block.GetHash().ToString());
-            chainstate.InvalidateBlock(state, pindex);
-            return error("ConnectBlock() : Duplicate coinstake found");
-        } else if (setStakeSeen.count(proofOfStake)) {
-            LogPrintf("WARNING: %s: duplicate proof-of-stake in block %s\n", __func__, block.GetHash().ToString());
-            return error("ConnectBlock() : Duplicate coinstake found");
-        }
-    }
+    // peercoin: duplicate proof-of-stake is deliberately not checked here.
+    // Reusing a kernel on competing blocks is handled as relay policy in
+    // ProcessNewBlock() (vStakeSeen / fPoSDuplicate); a rule based on which
+    // blocks this node happened to see first must not decide block validity.
 
     // peercoin: compute stake entropy bit for stake modifier
     unsigned int nEntropyBit = GetStakeEntropyBit(block);
@@ -2442,7 +2434,6 @@ bool PeercoinContextualBlockChecks(const CBlock& block, BlockValidationState& st
         pindex->prevoutStake = block.vtx[1]->vin[0].prevout;
         pindex->nStakeTime = block.vtx[1]->nTime;
         pindex->hashProofOfStake = hashProofOfStake;
-        setStakeSeen.insert(std::make_pair(pindex->prevoutStake, pindex->nTime));
     }
     if (!pindex->SetStakeEntropyBit(nEntropyBit))
         return error("ConnectBlock() : SetStakeEntropyBit() failed");

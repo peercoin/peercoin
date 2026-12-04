@@ -121,7 +121,6 @@ std::string strSubVersion;
 
 // peercoin: temperature to measure how many PoS headers have been sent by this client
 std::map<CNetAddr, int32_t> mapPoSTemperature;
-std::set<std::pair<COutPoint, unsigned int>> setStakeSeen;
 
 size_t CSerializedNetMsg::GetMemoryUsage() const noexcept
 {
