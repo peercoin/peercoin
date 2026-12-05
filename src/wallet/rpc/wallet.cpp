@@ -911,7 +911,7 @@ RPCHelpMan importcoinstake()
 
     UniValue result(UniValue::VOBJ);
     result.pushKV("txid", tx->GetHash().GetHex());
-    result.pushKV("nTime", int64_t(tx->nTime));
+    result.pushKV("nTime", timestamp);
     return result;
 },
     };
@@ -1025,8 +1025,8 @@ RPCHelpMan listminting()
         obj.pushKV("address",                   ScriptDestinationString(txn->vout[1].scriptPubKey));
         obj.pushKV("amount",                    ValueFromAmount(txn->vout[1].nValue));
         obj.pushKV("status",                    "imported");
-        obj.pushKV("time",                      int64_t(txn->nTime));
-        obj.pushKV("due-in-seconds",            int64_t(txn->nTime) - nTime);
+        obj.pushKV("time",                      int64_t(timestamp));
+        obj.pushKV("due-in-seconds",            int64_t(timestamp) - nTime);
         ret.push_back(std::move(obj));
     }
 
