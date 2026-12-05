@@ -2556,6 +2556,31 @@ bool Chainstate::ConnectBlock(const CBlock& block, BlockValidationState& state, 
              Ticks<SecondsDouble>(m_chainman.time_check),
              Ticks<MillisecondsDouble>(m_chainman.time_check) / m_chainman.num_blocks_total);
 
+    // peercoin: BIP30 (no overwriting of unspent transaction outputs) is NOT
+    // checked here; the check was removed in commit dbb2bb7. UpdateCoins()
+    // calls AddCoins() with check_for_overwrite=false, so nothing below
+    // detects a duplicate txid:
+    //  - a duplicate coinbase silently replaces the earlier unspent coin;
+    //  - a duplicate non-coinbase transaction either throws std::logic_error
+    //    when the view is flushed or leaves a wrongly FRESH coin in the cache.
+    //
+    // Safety therefore depends on duplicate txids being impossible, which
+    // rests on these rules:
+    //  - A non-coinbase transaction can only repeat a txid by spending the
+    //    same outpoints again, which requires a duplicated ancestor and
+    //    ultimately a duplicated coinbase.
+    //  - From the v0.6 switch, the coinbase scriptSig must start with the
+    //    block height (bad-cb-height in ContextualCheckBlock) and blocks with
+    //    nVersion < 2 are rejected (ContextualCheckBlockHeader).
+    //  - A coinbase with a non-zero nTime must be timestamped no later than
+    //    its block and at most the future drift limit earlier (bad-tx-time,
+    //    bad-cb-time in CheckBlock), so it cannot be replayed in a later block.
+    //  - Blocks before the v0.6 switch are assumed to contain no duplicate
+    //    coinbases and to be protected from reorganisation by checkpoints.
+    //
+    // Anyone changing the rules above must revisit this, or reinstate a
+    // view.HaveCoin() check on every output of the block.
+
     // Enforce BIP68 (sequence locks) and BIP112 (CHECKSEQUENCEVERIFY)
     int nLockTimeFlags = 0;
     if (pindex->pprev && IsBTC16BIPsEnabled(pindex->pprev->nTime) && !params.IsMockableChain()) {
