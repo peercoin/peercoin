@@ -78,6 +78,8 @@ private:
     // Chain context for the block
     int nHeight;
     int64_t m_lock_time_cutoff;
+    // peercoin: latest transaction timestamp the block being built may contain
+    int64_t m_tx_time_cutoff{0};
 
     const CChainParams& chainparams;
     const CTxMemPool* const m_mempool;
