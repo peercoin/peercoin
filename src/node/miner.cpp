@@ -610,21 +610,25 @@ void PoSMiner(NodeContext& m_node)
                     }
             }
             CBlockIndex* pindexPrev;
-            {
-                LOCK(cs_main);
-                pindexPrev = m_node.chainman->ActiveChain().Tip();
-
-                while (GuessVerificationProgress(Params().TxData(), pindexPrev) < 0.996)
+            // Wait until the chain is nearly synced. Take cs_main only to read
+            // the tip: holding it across the sleep stalls validation, so the
+            // tip could never advance and the wait would never end.
+            while (true) {
+                double progress;
                 {
-                    LogPrintf("Minter thread sleeps while sync at %f\n", GuessVerificationProgress(Params().TxData(), pindexPrev));
-                    if (strMintWarning != strMintSyncMessage) {
-                        strMintWarning = strMintSyncMessage;
-                        uiInterface.NotifyAlertChanged();
-                    }
-                    fNeedToClear = true;
-                    if (!connman->interruptNet.sleep_for(std::chrono::seconds(10)))
-                            return;
+                    LOCK(cs_main);
+                    pindexPrev = m_node.chainman->ActiveChain().Tip();
+                    progress = GuessVerificationProgress(Params().TxData(), pindexPrev);
                 }
+                if (progress >= 0.996) break;
+                LogPrintf("Minter thread sleeps while sync at %f\n", progress);
+                if (strMintWarning != strMintSyncMessage) {
+                    strMintWarning = strMintSyncMessage;
+                    uiInterface.NotifyAlertChanged();
+                }
+                fNeedToClear = true;
+                if (!connman->interruptNet.sleep_for(std::chrono::seconds(10)))
+                    return;
             }
             if (fNeedToClear) {
                 strMintWarning = strMintEmpty;
