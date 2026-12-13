@@ -52,12 +52,12 @@ def applies_to_file(filename):
 # obtain list of files in repo according to INCLUDE and EXCLUDE
 ################################################################################
 
-GIT_LS_CMD = 'git ls-files --full-name'.split(' ')
+GIT_LS_CMD = ['git', 'ls-files', '--full-name', '-z', '--']
 GIT_TOPLEVEL_CMD = 'git rev-parse --show-toplevel'.split(' ')
 
 def call_git_ls(base_directory):
     out = subprocess.check_output([*GIT_LS_CMD, base_directory])
-    return [f for f in out.decode("utf-8").split('\n') if f != '']
+    return [os.fsdecode(f) for f in out.split(b'\0') if f]
 
 def call_git_toplevel():
     "Returns the absolute path to the project root"
@@ -298,10 +298,10 @@ def report_cmd(argv):
 # query git for year of last change
 ################################################################################
 
-GIT_LOG_CMD = "git log --pretty=format:%%ai %s"
+GIT_LOG_CMD = ['git', 'log', '--pretty=format:%ai', '--']
 
 def call_git_log(filename):
-    out = subprocess.check_output((GIT_LOG_CMD % filename).split(' '))
+    out = subprocess.check_output([*GIT_LOG_CMD, filename])
     return out.decode("utf-8").split('\n')
 
 def get_git_change_years(filename):
