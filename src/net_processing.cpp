@@ -42,7 +42,6 @@
 #endif
 
 // From validation.cpp
-extern int GetLastHardCheckpointHeight();
 
 /** Expiration time for orphan transactions in seconds */
 static constexpr int64_t ORPHAN_TX_EXPIRE_TIME = 20 * 60;
@@ -4269,17 +4268,9 @@ bool PeerLogicValidation::SendMessages(CNode* pto)
             NodeId staller = -1;
             uint32_t nFetchFlags = GetFetchFlags(pto);
             NodeId pto_id = pto->GetId();
-          //   int LastHardCheckpointHeight = GetLastHardCheckpointHeight();
             FindNextBlocksToDownload(pto_id, room_allowed - state.nBlocksInFlight, vToDownload, staller, consensusParams);
             for (const CBlockIndex *pindex : vToDownload) {
-                uint32_t curFetchFlags = nFetchFlags;
-           // emercoin: frozen development dropWitness
-           // This development frozed because of dif stake modifier in stripped blocks
-           // Do not request witness if block below last Hard checkpoint
-           // Anyway, checking is skipped
-           //     if(0 && pindex->nHeight < LastHardCheckpointHeight)
-           //         curFetchFlags &= ~MSG_WITNESS_FLAG;
-                vGetData.push_back(CInv(MSG_BLOCK | curFetchFlags, pindex->GetBlockHash()));
+                vGetData.push_back(CInv(MSG_BLOCK | nFetchFlags, pindex->GetBlockHash()));
                 MarkBlockAsInFlight(pto_id, pindex->GetBlockHash(), pindex);
                 LogPrint(BCLog::NET, "Requesting block %s (%d) peer=%d\n", pindex->GetBlockHash().ToString(),
                     pindex->nHeight, pto_id);
