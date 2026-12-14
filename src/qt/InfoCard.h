@@ -5,7 +5,7 @@ class CertLogger;
 
 class InfoCard {
 	public:
-		QHash<QString, QString> _values;
+		QMultiHash<QString, QString> _values;
 		QString _text;
 		const QString _fileName;
 

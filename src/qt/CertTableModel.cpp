@@ -21,13 +21,13 @@ QString CertTableModel::Item::loadFromTemplateFile(const QFileInfo & entry) {//Q
 		return file.errorString();
 	const QByteArray arr = file.readAll();
 	const QString str = arr;
-	auto lines = str.split('\n', QString::SkipEmptyParts);
+	auto lines = str.split('\n', Qt::SkipEmptyParts);
 	if(lines.count()!=1)
 		return tr("Invalid file format: more than 1 non-empty line in %1")
 		.arg(QDir::toNativeSeparators(_templateFile));
 	const QString line = lines[0];
 	_templateLine.append(line.toUtf8());
-	auto parts = line.split('/', QString::SkipEmptyParts);
+	auto parts = line.split('/', Qt::SkipEmptyParts);
 	bool formatOk = parts.size() == 2 || parts.size() == 3;
 	if(!formatOk)
 		return tr("Invalid format of file %1: %2 parts, looking for 2 or 3")
@@ -37,7 +37,7 @@ QString CertTableModel::Item::loadFromTemplateFile(const QFileInfo & entry) {//Q
 		if(!part.contains('='))
 			return tr("Invalid format: must be key=value in %1")
 			.arg(QDir::toNativeSeparators(_templateFile));
-		auto kv = part.split('=', QString::SkipEmptyParts);
+		auto kv = part.split('=', Qt::SkipEmptyParts);
 		if(kv.size() != 2)
 			return tr("Invalid format: must be key=value in %1")
 			.arg(QDir::toNativeSeparators(_templateFile));

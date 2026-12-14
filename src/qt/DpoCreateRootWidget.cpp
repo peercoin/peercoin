@@ -84,7 +84,7 @@ void DpoCreateRootWidget::recalcValue() {
         if(!value.isEmpty())
             parts << e->objectName() + "=" + value;
     }
-	parts << _editOther->toPlainText().split('\n', QString::SkipEmptyParts);
+	parts << _editOther->toPlainText().split('\n', Qt::SkipEmptyParts);
 	for(auto & s: parts)
 		s = s.trimmed();
 	_NVPair->setValue(parts.join('\n'));

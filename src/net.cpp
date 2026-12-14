@@ -38,9 +38,9 @@
 #include <miniupnpc/miniwget.h>
 #include <miniupnpc/upnpcommands.h>
 #include <miniupnpc/upnperrors.h>
-// The minimum supported miniUPnPc API version is set to 10. This keeps compatibility
-// with Ubuntu 16.04 LTS and Debian 8 libminiupnpc-dev packages.
-static_assert(MINIUPNPC_API_VERSION >= 10, "miniUPnPc API version >= 10 assumed");
+// The minimum supported miniUPnPc API version is 14 (miniupnpc 1.9.20150730 / 2.0), the
+// version that added the ttl argument of upnpDiscover().
+static_assert(MINIUPNPC_API_VERSION >= 14, "miniUPnPc API version >= 14 assumed");
 #endif
 
 #include <unordered_map>
@@ -1443,22 +1443,17 @@ static void ThreadMapPort()
     char lanaddr[64];
 
     int error = 0;
-#if MINIUPNPC_API_VERSION < 14
-    devlist = upnpDiscover(2000, multicastif, minissdpdpath, 0, 0, &error);
-#else
     devlist = upnpDiscover(2000, multicastif, minissdpdpath, 0, 0, 2, &error);
-#endif
 
     struct UPNPUrls urls;
     struct IGDdatas data;
     int r;
 
-#if defined(MINIUPNPC_API_VERSION) && MINIUPNPC_API_VERSION >= 18
-    // For new versions miniupnpc (>= 2.2.8, API version >= 18) 7 args are required
+#if MINIUPNPC_API_VERSION >= 18
+    // miniupnpc 2.2.8 and later also return the WAN address of the gateway
     char assuraddr[64];
     r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr), assuraddr, sizeof(assuraddr));
 #else
-    // Old versions miniupnpc (< 2.2.8) keep 5 args
     r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr));
 #endif
     if (r == 1)

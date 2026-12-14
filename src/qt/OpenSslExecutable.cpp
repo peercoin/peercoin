@@ -12,7 +12,7 @@
 #include <QDir>
 #include <QTimer>
 #include <QCompleter>
-#include <QDirModel>
+#include <QFileSystemModel>
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -64,7 +64,8 @@ struct OpenSslExecutable::SpecifyPathDialog: public QDialog {
 			
 			_path = new QLineEdit;
 			QCompleter *completer = new QCompleter(this);
-			auto fileSystem = new QDirModel(completer);
+			auto fileSystem = new QFileSystemModel(completer);
+			fileSystem->setRootPath(QString());
 			fileSystem->setFilter(QDir::AllEntries|QDir::NoDotAndDotDot);
 			completer->setModel(fileSystem);
 			_path->setCompleter(completer);

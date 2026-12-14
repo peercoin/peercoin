@@ -7,13 +7,15 @@
 #include <QScrollBar>
 #include <QAbstractItemView>
 
+#include <algorithm>
+
 InfoCardTextEdit::InfoCardTextEdit() {
 	setWordWrapMode(QTextOption::NoWrap);
 	new InfoCardHighlighter(document());
 
 	auto completer = new QCompleter(this);
 	_keywords = QString("Import Alias FirstName LastName HomeAddress HomePhone CellPhone Gender Birthdate Email WEB Facebook Twitter EMC BTC").split(' ');
-	qSort(_keywords);
+	std::sort(_keywords.begin(), _keywords.end());
 	auto model = new QStringListModel(_keywords, this);
     completer->setModel(model);
     completer->setFilterMode(Qt::MatchContains);

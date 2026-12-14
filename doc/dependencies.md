@@ -13,16 +13,16 @@ These are the dependencies currently used by Bitcoin Core. You can find instruct
 | FreeType | [2.11.0](https://download.savannah.gnu.org/releases/freetype) |  | No |  |  |
 | GCC |  | [8+](https://gcc.gnu.org/) (C++17 support) |  |  |  |
 | HarfBuzz-NG |  |  |  |  |  |
-| libevent | [2.1.13-stable](https://github.com/libevent/libevent/releases) | 2.0.22 | No |  |  |
+| libevent | [2.1.13-stable](https://github.com/libevent/libevent/releases) | 2.1.8 | No |  |  |
 | libpng |  |  |  |  | [Yes](https://github.com/bitcoin/bitcoin/blob/master/depends/packages/qt.mk) |
 | librsvg | |  |  |  |  |
-| MiniUPnPc | [2.3.5](https://miniupnp.tuxfamily.org/files/) |  | No |  |  |
+| MiniUPnPc | [2.3.5](https://miniupnp.tuxfamily.org/files/) | 2.0 | No |  |  |
 | OpenSSL | [3.5.9](https://openssl-library.org/source/) |  | No |  |  |
 | PCRE |  |  |  |  | [Yes](https://github.com/bitcoin/bitcoin/blob/master/depends/packages/qt.mk) |
 | protobuf | [2.6.1](https://github.com/google/protobuf/releases) |  | No |  |  |
 | Python (tests) |  | [3.5](https://www.python.org/downloads) |  |  |  |
 | qrencode | [4.1.1](https://fukuchi.org/works/qrencode) |  | No |  |  |
-| Qt | [5.15.19](https://download.qt.io/archive/qt/5.15/) | [5.11.3](https://github.com/bitcoin/bitcoin/pull/24132) | No |  |  |
+| Qt | [5.15.19](https://download.qt.io/archive/qt/5.15/) | 5.15.2 | No |  |  |
 | XCB | [1.14](https://xcb.freedesktop.org/releases/) (Linux only) |  |  | Yes |  |
 | xkbcommon | [0.8.4](https://xkbcommon.org/download/) (Linux only) |  |  | Yes |  |
 | ZeroMQ | [4.3.5](https://github.com/zeromq/libzmq/releases) | 4.0.0 | No |  |  |
