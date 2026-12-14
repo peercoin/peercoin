@@ -3549,7 +3549,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, bool fProofOfS
        (block.GetBlockVersion() < 3 && nHeight >= consensusParams.BIP66Height) ||
        (block.GetBlockVersion() < 4 && nHeight >= consensusParams.BIP65Height) ||
        (block.GetBlockVersion() < 5 && nHeight >= consensusParams.MMHeight) ||
-       (block.GetBlockVersion() < 7 && nHeight >= consensusParams.SegwitHeight))
+       (block.GetBlockVersion() < 7 && nHeight >= consensusParams.SegwitHeight) ||
+       (block.GetBlockVersion() < 10 && IsV10Enabled(pindexPrev, consensusParams)))
             return state.Invalid(ValidationInvalidReason::BLOCK_INVALID_HEADER, false, REJECT_OBSOLETE, strprintf("bad-version(0x%08x)", block.nVersion),
                                  strprintf("rejected nVersion=0x%08x block", block.nVersion));
 
@@ -5496,6 +5497,22 @@ bool CheckMinTxOut(const CBlock& block, bool fV7Enabled)
                 return false;
         }
     return true;
+}
+
+bool IsV10Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params)
+{
+    AssertLockHeld(cs_main);
+    if (pindexPrev == nullptr || pindexPrev->nHeight < params.V10CheckHeight)
+        return false;
+    // IsSuperMajority() walks back 1000 blocks, and the minter asks about the
+    // same tip for every coin and second it tries: remember the last answer.
+    static uint256 hashCached;
+    static bool fCached = false;
+    if (pindexPrev->GetBlockHash() != hashCached) {
+        fCached = IsSuperMajority(10, pindexPrev, params.nRejectBlockOutdatedMajority, params);
+        hashCached = pindexPrev->GetBlockHash();
+    }
+    return fCached;
 }
 
 bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params)

@@ -820,6 +820,11 @@ bool CheckBlockSignature(const CBlock& block, bool fV7Enabled);
 bool CheckMinTxOut(const CTransactionRef& tx);
 bool CheckMinTxOut(const CBlock& block, bool fV7Enabled);
 bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params);
+/** emercoin: V10 rules (block version 10, see CheckStakeKernelHash()) apply to
+ * the block after pindexPrev. They activate once block version 10 has the
+ * supermajority; from then on older versions are rejected, so the
+ * supermajority holds and the activation cannot be undone. */
+bool IsV10Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 
 void CleanMapBlockIndex();
 
