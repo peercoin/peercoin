@@ -1906,6 +1906,17 @@ void static ProcessOrphanTx(CConnman* connman, std::set<uint256>& orphan_work_se
     }
 }
 
+/** emercoin: Emercoin 0.7.x announces the version of its Bitcoin Core base
+ * under the name Satoshi ("/Satoshi:0.14.2/"); 0.8.x announces its own
+ * version ("/Emercoin:0.8.6/"). Early 0.8 builds announced "/Satoshi:0.19.x/",
+ * so only Bitcoin bases older than 0.19 mean 0.7.x. Its stakers mint
+ * version 8 blocks; dropping them makes their owners upgrade. */
+static bool IsEmercoin07SubVer(const std::string& subver)
+{
+    int major, minor;
+    return sscanf(subver.c_str(), "/Satoshi:%d.%d", &major, &minor) == 2 && major == 0 && minor < 19;
+}
+
 bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv, int64_t nTimeReceived, const CChainParams& chainparams, CConnman* connman, const std::atomic<bool>& interruptMsgProc, bool enable_bip61)
 {
     LogPrint(BCLog::NET, "received: %s (%u bytes) peer=%d\n", SanitizeString(strCommand), vRecv.size(), pfrom->GetId());
@@ -2023,6 +2034,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
         }
         if (!vRecv.empty())
             vRecv >> fRelay;
+        if (IsEmercoin07SubVer(cleanSubVer)) {
+            LogPrint(BCLog::NET, "peer=%d runs Emercoin 0.7.x (%s); disconnecting\n", pfrom->GetId(), cleanSubVer);
+            pfrom->fDisconnect = true;
+            return false;
+        }
         // Disconnect if we connected to ourself
         if (pfrom->fInbound && !connman->CheckIncomingNonce(nNonce))
         {

@@ -157,6 +157,7 @@ BASE_SCRIPTS = [
     'feature_assumevalid.py',
     'example_test.py',
     'p2p_emercoin_format.py',
+    'p2p_emercoin07.py',
     'feature_names.py',
     'feature_pos_minting.py',
     'feature_v10_activation.py',
