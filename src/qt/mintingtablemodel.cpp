@@ -15,6 +15,8 @@
 
 #include <ui_interface.h>
 
+#include <algorithm>
+
 #include <QColor>
 #include <QTimer>
 #include <QDebug>
@@ -100,9 +102,9 @@ public:
             bool inWallet = wtx.tx ? true : false;
 
             // Find bounds of this transaction in model
-            QList<KernelRecord>::iterator lower = qLowerBound(
+            QList<KernelRecord>::iterator lower = std::lower_bound(
                 cachedWallet.begin(), cachedWallet.end(), hash, TxLessThan());
-            QList<KernelRecord>::iterator upper = qUpperBound(
+            QList<KernelRecord>::iterator upper = std::upper_bound(
                 cachedWallet.begin(), cachedWallet.end(), hash, TxLessThan());
             int lowerIndex = (lower - cachedWallet.begin());
             int upperIndex = (upper - cachedWallet.begin());
@@ -420,7 +422,7 @@ QVariant MintingTableModel::data(const QModelIndex &index, int role) const
             return getDayToMint(rec);
         }
         break;
-      case Qt::BackgroundColorRole:
+      case Qt::BackgroundRole:
         int minAge = params.nStakeMinAge / 60 / 60 / 24;
         int maxAge = params.nStakeMaxAge / 60 / 60 / 24;
         if(rec->getAge() < minAge)

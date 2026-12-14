@@ -31,8 +31,8 @@ RegisterDiplomaWidget::RegisterDiplomaWidget(WalletModel* model) : model(model) 
 	_lineSerial->setText(QNameCoin::currentSecondsPseudoBase64());
 	connect(_lineSerial, &QLineEdit::textChanged, this, &RegisterDiplomaWidget::recalcValue);
 	connect(_lineName, &QLineEdit::textChanged, this, &RegisterDiplomaWidget::recalcValue);
-	connect(_yearGraduation, static_cast<void (QSpinBox::*)(const QString&)>(&QSpinBox::valueChanged), this, &RegisterDiplomaWidget::recalcValue);
-	connect(_yearAdmission, static_cast<void (QSpinBox::*)(const QString&)>(&QSpinBox::valueChanged), this, &RegisterDiplomaWidget::recalcValue);
+	connect(_yearGraduation, &QSpinBox::textChanged, this, &RegisterDiplomaWidget::recalcValue);
+	connect(_yearAdmission, &QSpinBox::textChanged, this, &RegisterDiplomaWidget::recalcValue);
 
 	auto lay = new QVBoxLayout(this);
 	auto form = new QFormLayout;

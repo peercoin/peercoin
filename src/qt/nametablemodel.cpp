@@ -7,6 +7,7 @@
 #include "ui_interface.h"
 
 
+#include <algorithm>
 #include <vector>
 
 using namespace std;
@@ -121,8 +122,8 @@ public:
             cachedNameTable.append(nte);
         }
 
-        // qLowerBound() and qUpperBound() require our cachedNameTable list to be sorted in asc order
-        qSort(cachedNameTable.begin(), cachedNameTable.end(), NameTableEntryLessThan());
+        // std::lower_bound() and std::upper_bound() require our cachedNameTable list to be sorted in asc order
+        std::sort(cachedNameTable.begin(), cachedNameTable.end(), NameTableEntryLessThan());
         parent->endResetModel();
     }
 
@@ -134,9 +135,9 @@ public:
     void updateEntry(const QString &name, const QString &value, const QString &address, int nExpiresAt, int status, int *outNewRowIndex = NULL)
     {
         // Find name in model
-        QList<NameTableEntry>::iterator lower = qLowerBound(
+        QList<NameTableEntry>::iterator lower = std::lower_bound(
             cachedNameTable.begin(), cachedNameTable.end(), name, NameTableEntryLessThan());
-        QList<NameTableEntry>::iterator upper = qUpperBound(
+        QList<NameTableEntry>::iterator upper = std::upper_bound(
             cachedNameTable.begin(), cachedNameTable.end(), name, NameTableEntryLessThan());
         int lowerIndex = (lower - cachedNameTable.begin());
         int upperIndex = (upper - cachedNameTable.begin());
@@ -330,7 +331,7 @@ QVariant NameTableModel::headerData(int section, Qt::Orientation orientation, in
 Qt::ItemFlags NameTableModel::flags(const QModelIndex &index) const
 {
     if (!index.isValid())
-        return 0;
+        return Qt::ItemFlags();
     //NameTableEntry *rec = static_cast<NameTableEntry*>(index.internalPointer());
 
     return Qt::ItemIsSelectable | Qt::ItemIsEnabled;

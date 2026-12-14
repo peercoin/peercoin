@@ -116,7 +116,7 @@ void InfoCard::parse() {
 	text.replace("\r\n", "\n");
 	text.replace('\r', '\n');
 	text.replace('\t', ' ');
-	auto lines = text.split('\n', QString::SkipEmptyParts);
+	auto lines = text.split('\n', Qt::SkipEmptyParts);
 	QString lastKey;
 	for(QString & line: lines) {
 		parseLine(line, lastKey);
@@ -135,9 +135,9 @@ void InfoCard::add(const QString & key_, const QString & value_, bool replace) {
 			return;
 	}
 	if(replace)
-		_values.insert(key, value);
+		_values.replace(key, value);
 	else
-		_values.insertMulti(key, value);
+		_values.insert(key, value);
 }
 void InfoCard::parseLine(QString & line, QString & lastKey) {
 	removeComment(line);

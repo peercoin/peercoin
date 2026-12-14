@@ -41,10 +41,11 @@ struct DNSHeader {
   uint16_t ARCount;
 
   inline void Transcode() {
-      for(uint16_t *p = (uint16_t*)(void*)&msgID; p <= (uint16_t*)(void*)&ARCount; p++)
-      *p = ntohs(*p);
+      for(uint16_t *p = &msgID; p <= &ARCount; p++)
+          *p = ntohs(*p);
   }
-} __attribute__((packed)); // struct DNSHeader
+} __attribute__((packed, aligned(2))); // struct DNSHeader; aligned(2): it always lies at the start of the malloc'ed m_buf
+static_assert(sizeof(DNSHeader) == 12, "DNSHeader must match the 12-byte DNS wire header");
 
 struct DNSAP {		// DNS Amplifier Protector ExpDecay structure
   uint16_t timestamp;	// Time in 64s ticks

@@ -5,6 +5,8 @@
 
 #include <QDate>
 
+#include <algorithm>
+
 class WalletModel;
 
 using CNameVal = std::vector<unsigned char>;
@@ -47,7 +49,7 @@ QStringList QNameCoin::myNames(WalletModel* model, bool sortByLessParts) {
 		ret << toQString(name);
 	}
 	if(sortByLessParts) {
-		qSort(ret.begin(), ret.end(), compareByLessParts);
+		std::sort(ret.begin(), ret.end(), compareByLessParts);
 	}
 	return ret;
 }
@@ -84,7 +86,7 @@ QString QNameCoin::numberLikeBase64(quint64 n) {
 	return ret;
 }
 QString QNameCoin::currentSecondsPseudoBase64() {
-	const QDateTime start(QDate(2018, 11, 10));
+	const QDateTime start = QDate(2018, 11, 10).startOfDay();
 	auto secs = start.secsTo(QDateTime::currentDateTime());
 	return numberLikeBase64(secs);
 }

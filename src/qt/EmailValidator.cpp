@@ -48,7 +48,7 @@ QValidator::State EmailValidator::checkDomain(const QString & str, int & pos)con
 	if(str[pos] == '-') {
 		return set(tr("Hyphen '-' can't be at the end of domain"));
 	}
-	QStringList parts = str.split('.', QString::KeepEmptyParts);
+	QStringList parts = str.split('.', Qt::KeepEmptyParts);
 	if(parts.count()<2) {
 		return set(tr("Single domain without subdomains?"));
 	}

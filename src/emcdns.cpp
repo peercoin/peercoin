@@ -977,6 +977,7 @@ void EmcDns::Answer_ALL(uint16_t qtype, char *buf) {
   if(tokQty == 0)
       return; // Nothing to do
 
+  string self_ns_copy; // '@' expansion tokens point here, so it lives until the end of the function
   if(qtype == 2 || qtype == 5 || qtype == 12) {
       // Special handling for NS, CNAME, and PTR records:
       // If the value is "@", replace it with the locally configured self-NS names.
@@ -987,7 +988,8 @@ void EmcDns::Answer_ALL(uint16_t qtype, char *buf) {
           if(tokens[tok_no][0] == '@') {
               if(self_list == (char *)0x1 && !m_self_ns.empty()) {
                   // Expand '@' just once
-                  self_list = (char *)memcpy(alloca(m_self_ns.length() + 1), m_self_ns.c_str(), m_self_ns.length() + 1);
+                  self_ns_copy = m_self_ns;
+                  self_list = &self_ns_copy[0];
                   while(char *tok = strsep(&self_list, ",|;"))
                       if(tokQty < MAX_TOK + 32)
                           tokens[tokQty++] = tok;
@@ -999,7 +1001,7 @@ void EmcDns::Answer_ALL(uint16_t qtype, char *buf) {
 
   if(tokQty > 1) {
       // Shuffle tokens for randomization output order
-      uint16_t *rands = (uint16_t *)alloca(tokQty * sizeof(uint16_t));
+      uint16_t rands[MAX_TOK + 32]; // tokQty never exceeds the size of tokens[]
       GetRandBytes((unsigned char*)rands,  tokQty * sizeof(uint16_t));
       for(int i = tokQty; i > 1; ) {
         int j = i--;
@@ -1615,6 +1617,10 @@ bool EmcDns::CheckEnumSigList(const char *q_str, char *siglist_str, char sig_sep
 // q_str is DNS name, like "enum:17771234567:0" or "dns:signed.sig:0"
 // sig_str is &signature[-1], i.e. 1st char will be skipped
 // sig_separ is '|' for ENUM and '!' for DNS
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstack-protector"
+#endif
 bool EmcDns::CheckEnumSig(const char *q_str, char *sig_str, char sig_separ) {
     if(sig_str == NULL)
       return false;
@@ -1637,6 +1643,8 @@ bool EmcDns::CheckEnumSig(const char *q_str, char *sig_str, char sig_separ) {
 
     uint32_t now = time(NULL);
     // SHO
+    // Random-size alloca on purpose: it shifts the rest of the stack, and the position of the
+    // canary, by 0..255 bytes, against ROP/JOP. -Wstack-protector is off for this function.
     char *valbuf = (char*)alloca(VAL_SIZE + (uint8_t)(now ^ m_daprand));
     if(now > ver.forgot) {
       // Remember time is expired - try to upgrade the ver-record
@@ -1758,4 +1766,7 @@ bool EmcDns::CheckEnumSig(const char *q_str, char *sig_str, char sig_separ) {
     // Is q_str missing in the SRL
     return value.find(q_str) == string::npos;
 } // EmcDns::CheckEnumSig
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
 
