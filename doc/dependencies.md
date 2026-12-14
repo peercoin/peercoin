@@ -13,10 +13,10 @@ These are the dependencies currently used by Bitcoin Core. You can find instruct
 | FreeType | [2.11.0](https://download.savannah.gnu.org/releases/freetype) |  | No |  |  |
 | GCC |  | [8+](https://gcc.gnu.org/) (C++17 support) |  |  |  |
 | HarfBuzz-NG |  |  |  |  |  |
-| libevent | [2.1.13-stable](https://github.com/libevent/libevent/releases) | 2.0.22 | No |  |  |
+| libevent | [2.1.13-stable](https://github.com/libevent/libevent/releases) | 2.1.8 | No |  |  |
 | libpng |  |  |  |  | [Yes](https://github.com/bitcoin/bitcoin/blob/master/depends/packages/qt.mk) |
 | librsvg | |  |  |  |  |
-| MiniUPnPc | [2.3.5](https://miniupnp.tuxfamily.org/files/) |  | No |  |  |
+| MiniUPnPc | [2.3.5](https://miniupnp.tuxfamily.org/files/) | 2.0 | No |  |  |
 | OpenSSL | [3.5.9](https://openssl-library.org/source/) |  | No |  |  |
 | PCRE |  |  |  |  | [Yes](https://github.com/bitcoin/bitcoin/blob/master/depends/packages/qt.mk) |
 | protobuf | [2.6.1](https://github.com/google/protobuf/releases) |  | No |  |  |

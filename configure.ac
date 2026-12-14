@@ -1027,14 +1027,14 @@ if test x$use_upnp != xno; then
     [AC_CHECK_LIB([miniupnpc], [upnpDiscover], [MINIUPNPC_LIBS=-lminiupnpc], [have_miniupnpc=no])],
     [have_miniupnpc=no]
   )
-dnl The minimum supported miniUPnPc API version is 18 (miniupnpc 2.2.8): UPNP_GetValidIGD
-dnl takes 7 arguments. depends builds a newer one.
+dnl The minimum supported miniUPnPc API version is 14 (miniupnpc 1.9.20150730 / 2.0): upnpDiscover
+dnl takes the ttl argument. depends builds a newer one.
 if test x$have_miniupnpc != xno; then
   AC_MSG_CHECKING([whether miniUPnPc API version is supported])
   AC_PREPROC_IFELSE([AC_LANG_PROGRAM([[
       @%:@include <miniupnpc/miniupnpc.h>
     ]], [[
-      #if MINIUPNPC_API_VERSION >= 18
+      #if MINIUPNPC_API_VERSION >= 14
       // Everything is okay
       #else
       #  error miniUPnPc API version is too old
@@ -1043,7 +1043,7 @@ if test x$have_miniupnpc != xno; then
       AC_MSG_RESULT(yes)
     ],[
     AC_MSG_RESULT(no)
-    AC_MSG_WARN([miniUPnPc API version < 18 is unsupported, disabling UPnP support.])
+    AC_MSG_WARN([miniUPnPc API version < 14 is unsupported, disabling UPnP support.])
     have_miniupnpc=no
   ])
 fi
@@ -1157,7 +1157,7 @@ else
 
   if test x$build_bitcoin_cli$build_bitcoind$bitcoin_enable_qt$use_tests != xnononono; then
     AC_CHECK_HEADER([event2/event.h],, AC_MSG_ERROR(libevent headers missing),)
-    AC_CHECK_LIB([event],[evhttp_request_set_error_cb],EVENT_LIBS=-levent,AC_MSG_ERROR(libevent 2.1.3 or greater missing))
+    AC_CHECK_LIB([event],[evhttp_request_set_error_cb],EVENT_LIBS=-levent,AC_MSG_ERROR(libevent 2.1.8 or greater missing))
     if test x$TARGET_OS != xwindows; then
       AC_CHECK_LIB([event_pthreads],[main],EVENT_PTHREADS_LIBS=-levent_pthreads,AC_MSG_ERROR(libevent_pthreads missing))
     fi
