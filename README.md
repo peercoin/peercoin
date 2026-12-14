@@ -27,6 +27,16 @@ License
 Emercoin Core is released under the terms of the GPL3 license. See [COPYING](COPYING) for more
 information or the [GNU site](http://www.gnu.org/licenses/gpl.html).
 
+Building
+--------
+
+- **Release packages** (the archives and the Windows installer published on GitHub): built in
+  Docker with `ci/docker.sh`, on any Linux host, whatever its own compiler. See
+  [ci/README.md](ci/README.md). Ready builds of `develop` are in the
+  [nightly](https://github.com/emercoin/emercoin/releases/tag/nightly) pre-release.
+- **Native build** on your own Linux system, with the libraries built by
+  [depends](depends/README.md): see [doc/build-unix.md](doc/build-unix.md#quick-start-with-depends).
+
 Development Process
 -------------------
 

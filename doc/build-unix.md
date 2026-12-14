@@ -1,6 +1,30 @@
 UNIX BUILD NOTES
 ====================
-Some notes on how to build Bitcoin Core in Unix.
+Some notes on how to build Emercoin Core in Unix.
+
+Quick start with depends
+---------------------
+The simplest native build: `depends` builds all libraries at the versions the releases use
+(including Berkeley DB 4.8, which keeps `wallet.dat` compatible with the released binaries),
+so only a compiler and the build tools come from the system. Tested on Debian 13 and Ubuntu 24.04.
+
+```bash
+sudo apt-get install build-essential libtool autotools-dev automake pkg-config bsdmainutils python3 curl bison
+make -C depends -j$(nproc)            # add NO_QT=1 to skip the GUI (emercoin-qt)
+./autogen.sh
+CONFIG_SITE=$PWD/depends/$(depends/config.guess)/share/config.site ./configure
+make -j$(nproc)
+make check                            # optional: unit tests
+```
+
+The binaries are in `src/` (`emercoind`, `emercoin-cli`, ...) and `src/qt/emercoin-qt`.
+They link the system C library, so they run on this system and newer ones; for portable
+packages built like the releases, see [ci/README.md](../ci/README.md).
+
+`emercoin-qt` uses the system X11 and font libraries. A desktop has them; on a server or a
+minimal installation, install them first:
+
+    sudo apt-get install libfontconfig1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0
 
 (For BSD specific instructions, see `build-*bsd.md` in this directory.)
 
