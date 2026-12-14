@@ -1443,24 +1443,14 @@ static void ThreadMapPort()
     char lanaddr[64];
 
     int error = 0;
-#if MINIUPNPC_API_VERSION < 14
-    devlist = upnpDiscover(2000, multicastif, minissdpdpath, 0, 0, &error);
-#else
     devlist = upnpDiscover(2000, multicastif, minissdpdpath, 0, 0, 2, &error);
-#endif
 
     struct UPNPUrls urls;
     struct IGDdatas data;
     int r;
 
-#if defined(MINIUPNPC_API_VERSION) && MINIUPNPC_API_VERSION >= 18
-    // For new versions miniupnpc (>= 2.2.8, API version >= 18) 7 args are required
     char assuraddr[64];
     r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr), assuraddr, sizeof(assuraddr));
-#else
-    // Old versions miniupnpc (< 2.2.8) keep 5 args
-    r = UPNP_GetValidIGD(devlist, &urls, &data, lanaddr, sizeof(lanaddr));
-#endif
     if (r == 1)
     {
         if (fDiscover) {
