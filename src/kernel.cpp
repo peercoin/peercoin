@@ -422,7 +422,17 @@ static bool CheckStakeKernelHash(unsigned int nBits, CBlockIndex* pindexPrev, co
         ss << nBits;
     }
 
-    ss << nTimeBlockFrom << nTxPrevOffset << txPrev->nTime << prevout.n << nTimeTx;
+    // V10: hash the height of blockFrom and the id of txPrev in place of the
+    // offset of txPrev in blockFrom. The offset counts the witness of the txs
+    // before txPrev, so it changes in a block stored without witness; the
+    // height and the txid do not depend on witness.
+    if (IsV10Enabled(pindexPrev, params)) {
+        const CBlockIndex* pindexFrom = LookupBlockIndex(blockFrom.GetHash());
+        if (!pindexFrom)
+            return error("%s: block not indexed", __func__);
+        ss << nTimeBlockFrom << pindexFrom->nHeight << txPrev->GetHash() << txPrev->nTime << prevout.n << nTimeTx;
+    } else
+        ss << nTimeBlockFrom << nTxPrevOffset << txPrev->nTime << prevout.n << nTimeTx;
 
     if (nTimeTx >= 1489782503 && !IsProtocolV05(nTimeTx)) // block 219831, until 06/18/2019
         ss << pindexPrev->GetBlockHash();

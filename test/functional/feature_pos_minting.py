@@ -7,11 +7,15 @@
 - Coins younger than nStakeMinAge (1 day on regtest) do not mint.
 - Once they are old enough, the -stakegen minter of node 0 creates a proof-of-stake block:
   coinbase without value, coinstake as the second transaction, a stake reward, a signature.
+- Its kernel hash follows the V10 rule: it takes the height of the source block and the id
+  of the source transaction. (V10 is active, as all blocks of the chain have version 10.)
 - The other node accepts it, and both agree on the chain afterwards.
 """
 
+import struct
 import time
 
+from test_framework.messages import hash256
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import (
     assert_equal,
@@ -43,6 +47,24 @@ class PoSMintingTest(BitcoinTestFramework):
         tip = node.getblockcount()
         return [h for h in range(from_height + 1, tip + 1)
                 if node.getblock(node.getblockhash(h))["flags"].startswith("proof-of-stake")]
+
+    def check_v10_kernel(self, node, block):
+        """Compute the kernel hash of a PoS block from RPC data."""
+        coinstake = block["tx"][1]
+        kernel = coinstake["vin"][0]
+        block_from = node.getblock(node.getrawtransaction(kernel["txid"], True)["blockhash"], 2)
+        tx_prev = next(tx for tx in block_from["tx"] if tx["txid"] == kernel["txid"])
+
+        def proofhash(modifier, height):
+            data = struct.pack("<QIi", modifier, block_from["time"], height)
+            data += bytes.fromhex(kernel["txid"])[::-1]
+            data += struct.pack("<III", tx_prev["time"], kernel["vout"], coinstake["time"])
+            return hash256(data)[::-1].hex()
+
+        # the kernel uses the modifier of some earlier block
+        modifiers = {int(node.getblock(node.getblockhash(h))["modifier"], 16) for h in range(block["height"])}
+        assert block["proofhash"] in [proofhash(m, block_from["height"]) for m in modifiers]
+        assert block["proofhash"] not in [proofhash(m, block_from["height"] + 1) for m in modifiers]
 
     def run_test(self):
         node0, node1 = self.nodes
@@ -95,6 +117,9 @@ class PoSMintingTest(BitcoinTestFramework):
         assert_equal(coinstake["vout"][0]["scriptPubKey"]["type"], "nonstandard")  # empty marker output
         assert_equal(coinstake["vout"][0]["value"], 0)
         assert_greater_than(block["mint"], 0)
+
+        self.log.info("The kernel hash takes the source block's height and the source txid")
+        self.check_v10_kernel(node0, block)
 
         self.log.info("Node 1 accepted the PoS block; both nodes agree")
         assert_equal(node1.getbestblockhash(), node0.getbestblockhash())
