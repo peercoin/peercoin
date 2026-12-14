@@ -574,6 +574,8 @@ int EmcDns::HandlePacket() {
   }
   // Assert following 3 counters and bits are zero
   uint16_t zCount = m_hdr->ANCount | m_hdr->NSCount | (m_hdr->Bits & (m_hdr->QR_MASK | m_hdr->TC_MASK));
+  // Read the opcode before the Bits are reset for the answer below
+  uint16_t opcode = m_hdr->Bits & m_hdr->OPCODE_MASK;
 
   // Clear answer counters - maybe contains junk from client
   m_hdr->ANCount = m_hdr->NSCount = m_hdr->ARCount = 0;
@@ -589,7 +591,6 @@ int EmcDns::HandlePacket() {
       break;
     }
 
-    uint16_t opcode = m_hdr->Bits & m_hdr->OPCODE_MASK;
     if(opcode != 0) {
       rc = 4; // Not implemented; handle standard query only
       break;
