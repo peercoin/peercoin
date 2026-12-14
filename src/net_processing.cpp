@@ -3860,6 +3860,14 @@ bool PeerLogicValidation::SendMessages(CNode* pto)
         if (!lockMain)
             return true;
 
+        // emercoin: once V10 is active, older peers follow rules the chain no
+        // longer has: they reject our blocks and we reject theirs.
+        if (pto->nVersion < V10_PROTO_VERSION && IsV10Enabled(::ChainActive().Tip(), consensusParams)) {
+            LogPrint(BCLog::NET, "peer=%d using version %i, older than V10; disconnecting\n", pto->GetId(), pto->nVersion);
+            pto->fDisconnect = true;
+            return true;
+        }
+
         if (SendRejectsAndCheckIfBanned(pto, m_enable_bip61)) return true;
         CNodeState &state = *State(pto->GetId());
 

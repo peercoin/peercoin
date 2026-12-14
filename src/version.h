@@ -9,7 +9,7 @@
  * network protocol versioning
  */
 
-static const int PROTOCOL_VERSION = 70015;
+static const int PROTOCOL_VERSION = 70016;
 
 //! initial proto version, to be increased after version/verack negotiation
 static const int INIT_PROTO_VERSION = 209;
@@ -41,5 +41,9 @@ static const int SHORT_IDS_BLOCKS_VERSION = 70014;
 
 //! not banning for invalid compact blocks starts with this version
 static const int INVALID_CB_NO_BAN_VERSION = 70015;
+
+//! emercoin: peers below this version do not know the V10 rules; they are
+//! disconnected once V10 is active (see IsV10Enabled())
+static const int V10_PROTO_VERSION = 70016;
 
 #endif // BITCOIN_VERSION_H
