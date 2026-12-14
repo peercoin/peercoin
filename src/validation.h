@@ -819,7 +819,6 @@ bool CheckBlockSignature(const CBlock& block, bool fV7Enabled);
 // emercoin: check that tx output is not below MIN_TX_AMOUNT
 bool CheckMinTxOut(const CTransactionRef& tx);
 bool CheckMinTxOut(const CBlock& block, bool fV7Enabled);
-bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params);
 /** emercoin: V10 rules (block version 10, see CheckStakeKernelHash()) apply to
  * the block after pindexPrev. They activate once block version 10 has the
  * supermajority; from then on older versions are rejected, so the

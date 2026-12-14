@@ -3013,7 +3013,7 @@ OutputType CWallet::TransactionChangeType(OutputType change_type, const std::vec
     return m_default_address_type;
 }
 
-bool CWallet::CreateTransaction(const CAmount& nFeeInput, bool fMultiName,
+bool CWallet::CreateTransaction(const CAmount& nFeeInput,
         interfaces::Chain::Lock& locked_chain, const std::vector<CRecipient>& vecSend, CTransactionRef& tx, CAmount& nFeeRet,
         int& nChangePosInOut, std::string& strFailReason, const CCoinControl& coin_control, bool sign)
 {
@@ -3390,7 +3390,7 @@ bool CWallet::CreateTransaction(const CAmount& nFeeInput, bool fMultiName,
 bool CWallet::CreateTransaction(interfaces::Chain::Lock& locked_chain, const std::vector<CRecipient>& vecSend, CTransactionRef& tx, CAmount& nFeeRet,
                          int& nChangePosInOut, std::string& strFailReason, const CCoinControl& coin_control, bool sign)
 {
-    return CreateTransaction(0, false, locked_chain, vecSend, tx, nFeeRet, nChangePosInOut, strFailReason, coin_control, sign);
+    return CreateTransaction(0, locked_chain, vecSend, tx, nFeeRet, nChangePosInOut, strFailReason, coin_control, sign);
 }
 
 /**
@@ -5118,7 +5118,7 @@ bool DecodeNameOutput(const CTransactionRef& tx, const uint32_t nOut, NameTxInfo
 
 // read name tx and extract: name, value and rentalDays
 // optionaly it can extract destination address and check if tx is mine (note: it does not check if address is valid)
-std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx, bool fExtractAddress /* = false */, CWallet* pwallet /* = nullptr */)
+std::vector<NameTxInfo> DecodeNameTx(const CTransactionRef& tx, bool fExtractAddress /* = false */, CWallet* pwallet /* = nullptr */)
 {
     std::vector<NameTxInfo> result;
     if (tx->nVersion != NAMECOIN_TX_VERSION)
@@ -5126,18 +5126,11 @@ std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx,
 
     result.reserve(tx->vout.size());
 
-    bool found = false;
     for (unsigned int i = 0; i < tx->vout.size(); i++) {
         const CTxOut& out = tx->vout[i];
         NameTxInfo nti;
         CScript::const_iterator pc = out.scriptPubKey.begin();
         if (DecodeNameScript(out.scriptPubKey, nti, pc)) {
-            // If more than one name op, fail
-            if (found && !fMultiName) {
-                result.clear();
-                return result;
-            }
-
             nti.nOut = i;
 
             if (fExtractAddress) {
@@ -5152,7 +5145,6 @@ std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx,
                 if (pwallet)
                     nti.fIsMine = IsMine(*pwallet, address) == ISMINE_SPENDABLE;
             }
-            found = true;
             nti.err_msg = "";
             result.push_back(nti);
         }

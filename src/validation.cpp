@@ -1750,7 +1750,7 @@ DisconnectResult CChainState::DisconnectBlock(const CBlock& block, const CBlockI
     // emercoin: undo name transactions in reverse order
     if (fWriteNames)
         for (int i = block.vtx.size() - 1; i >= 0; i--)
-            DisconnectNameTx(block.vtx[i], IsV8Enabled(pindex->pprev, Params().GetConsensus()));
+            DisconnectNameTx(block.vtx[i]);
 
     // move best block pointer to prevout block
     view.SetBestBlock(pindex->pprev->GetBlockHash());
@@ -5513,15 +5513,6 @@ bool IsV10Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params
         hashCached = pindexPrev->GetBlockHash();
     }
     return fCached;
-}
-
-bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params)
-{
-    AssertLockHeld(cs_main);
-    if (pindexPrev->nHeight < params.SegwitHeight)
-        return false;
-    return IsSuperMajority(9, pindexPrev, params.nRejectBlockOutdatedMajority, params);
-    // orig test return IsSuperMajority(8, pindexPrev, params.nRejectBlockOutdatedMajority, params);
 }
 
 /** Comparison function for sorting the getchaintips heads.  */

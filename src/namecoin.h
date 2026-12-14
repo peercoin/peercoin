@@ -181,7 +181,7 @@ struct nameCheckResult
 };
 
 bool CheckNameTx(const CTransactionRef& tx, const CBlockIndex* pindexBlock, vector<nameCheckResult> &vName, const CDiskTxPos& pos, const CAmount& txFee);
-bool DisconnectNameTx(const CTransactionRef& tx, bool fMultiName);
+bool DisconnectNameTx(const CTransactionRef& tx);
 bool DisconnectNameOutput(const CTransactionRef& tx, const NameTxInfo& nti);
 
 #endif

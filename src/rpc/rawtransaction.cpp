@@ -229,8 +229,6 @@ static UniValue getrawtransaction(const JSONRPCRequest& request)
 
     UniValue result(UniValue::VOBJ);
     if (blockindex) result.pushKV("in_active_chain", in_active_chain);
-    // LOCK(cs_main); // need for IsV8Enabled
-    // TxToJSON(*tx, hash_block, result, nVerbose == 2, IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()));
     TxToJSON(*tx, hash_block, result, nVerbose == 2);
     return result;
 }
@@ -1921,9 +1919,6 @@ UniValue randpay_mktx(const JSONRPCRequest& request)
         tx = MakeTransactionRef(std::move(tmpTx));
     }
 
-    if(!IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()))
-            flags |= 2; // Temporary, for prevent hardfork = always PKHash(rand_addr)
-
     // Out script type: 2=p2pkh 0=witness
     CScript rp_out_script = (flags & 2)? GetScriptForDestination(PKHash(rand_addr)) : GetScriptForDestination(WitnessV0KeyHash(rand_addr));
     std::vector<CRecipient> vecSend;
@@ -1937,7 +1932,7 @@ UniValue randpay_mktx(const JSONRPCRequest& request)
         LOCK2(cs_main, pwallet->cs_wallet);
         auto locked_chain = pwallet->chain().lock();
         // (flags & 4): 0=sign, 4=not-sign TX
-        if (!pwallet->CreateTransaction(0, false /*multiname*/, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control, !(flags & 4)) ) {
+        if (!pwallet->CreateTransaction(0, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control, !(flags & 4)) ) {
             if (nAmount + nFeeRequired > curBalance)
                 strError = strprintf("Error: This transaction requires a transaction fee of at least %s", FormatMoney(nFeeRequired));
             throw JSONRPCError(RPC_WALLET_ERROR, strError);

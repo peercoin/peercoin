@@ -1150,7 +1150,7 @@ public:
      * selected by SelectCoins(); Also create the change output, when needed
      * @note passing nChangePosInOut as -1 will result in setting a random position
      */
-    bool CreateTransaction(const CAmount& nFeeInput, bool fMultiName,
+    bool CreateTransaction(const CAmount& nFeeInput,
                            interfaces::Chain::Lock& locked_chain, const std::vector<CRecipient>& vecSend, CTransactionRef& tx, CAmount& nFeeRet, int& nChangePosInOut,
                            std::string& strFailReason, const CCoinControl& coin_control, bool sign = true);
     // emercoin: same as above, except without name input
@@ -1472,6 +1472,6 @@ int64_t CalculateMaximumSignedTxSize(const CTransaction &tx, const CWallet *wall
 
 // emercoin:
 bool DecodeNameOutput(const CTransactionRef& tx, const uint32_t nOut, NameTxInfo& nti, bool fExtractAddress=false, CWallet* pwallet=nullptr);
-std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx, bool fExtractAddress=false, CWallet* pwallet=nullptr);
+std::vector<NameTxInfo> DecodeNameTx(const CTransactionRef& tx, bool fExtractAddress=false, CWallet* pwallet=nullptr);
 
 #endif // BITCOIN_WALLET_WALLET_H

@@ -216,7 +216,7 @@ static bool IsNameFeeEnough(const std::vector<NameTxInfo> &vnti, const CBlockInd
 
 bool CNamecoinHooks::IsNameFeeEnough(const CTransactionRef& tx, const CAmount& txFee)
 {
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     return ::IsNameFeeEnough(vnti, ::ChainActive().Tip(), txFee);
 } // CNamecoinHooks::IsNameFeeEnough
 
@@ -412,15 +412,7 @@ void GetNameList(const CNameVal& nameUniq, std::map<CNameVal, NameTxInfo> &mapNa
 
     // add all names from wallet tx that are in blockchain
     for (const auto &item : pwallet->mapWallet) {
-        CBlockIndex* pindexPrev;
-        if (item.second.m_confirm.status == CWalletTx::CONFIRMED) {
-            pindexPrev = LookupBlockIndex(item.second.m_confirm.hashBlock);
-            assert(pindexPrev); // confirmed transaction should never point to non-existing block index
-            pindexPrev = pindexPrev->pprev;
-        } else
-            pindexPrev = ::ChainActive().Tip();
-
-        std::vector<NameTxInfo> vntiWallet = DecodeNameTx(IsV8Enabled(pindexPrev, Params().GetConsensus()), item.second.tx);
+        std::vector<NameTxInfo> vntiWallet = DecodeNameTx(item.second.tx);
         for (const auto& ntiWallet : vntiWallet) {
             if (mapNames.count(ntiWallet.name)) // already added info about this name
                 continue;
@@ -1244,13 +1236,6 @@ NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
     auto locked_chain = pwallet->chain().lock();
     LOCK2(cs_main, pwallet->cs_wallet);
 
-    bool fMultiName = IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus());
-    if (!fMultiName && names.size() > 1) {
-        ret.err_code = RPC_INVALID_PARAMETER;
-        ret.err_msg = "Multi-name are not enabled yet...";
-        return ret;
-    }
-
     CAmount nameFee = 0;
     std::set<CNameVal> dup_names; // Name duplicate within transaction is not allowed
     std::vector<CScript> vNameScript;
@@ -1456,7 +1441,7 @@ NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
     // Pass accumulated NameVINs into CreateTransaction(), get return final name TX
     CTransactionRef tx = MakeTransactionRef(std::move(tmpTx));
 
-    if (!pwallet->CreateTransaction(nameFee, fMultiName, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control)) {
+    if (!pwallet->CreateTransaction(nameFee, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control)) {
         if (!fSubtractFeeFromAmount && nValue + nFeeRequired > curBalance)
             ret.err_msg = strprintf("Error: This transaction requires a transaction fee of at least %s", FormatMoney(nFeeRequired));
         return ret;
@@ -1587,7 +1572,7 @@ bool CNamecoinHooks::CheckPendingNames(const CTransactionRef& tx)
     if (tx->vout.size() < 1)
         return error("%s: no output in tx %s\n", __func__, tx->GetHash().ToString());
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     if (vnti.empty())
         return error("%s: could not decode name script in tx %s\n", __func__, tx->GetHash().ToString());
 
@@ -1607,7 +1592,7 @@ void CNamecoinHooks::AddToPendingNames(const CTransactionRef& tx)
         return;
     }
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     if (vnti.empty()) {
         LogPrintf("%s : could not decode name script in tx %s\n", __func__, tx->GetHash().ToString());
         return;
@@ -1731,7 +1716,7 @@ bool CheckNameTx(const CTransactionRef& tx, const CBlockIndex* pindexBlock, vect
         return false;
 
     //read names from tx
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(pindexBlock->pprev, Params().GetConsensus()), tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty()) {
         if (pindexBlock->nHeight > RELEASE_HEIGHT)
             LogPrintf("%s: could not decode name tx %s in block %d", __func__, tx->GetHash().GetHex(), pindexBlock->nHeight);
@@ -1765,7 +1750,7 @@ bool CheckNameTx(const CTransactionRef& tx, const CBlockIndex* pindexBlock, vect
 // block would ignore.
 bool CNamecoinHooks::CheckNameTxForMempool(const CTransactionRef& tx)
 {
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty())
         return false;
     const int nHeight = ::ChainActive().Height() + 1;
@@ -1781,12 +1766,12 @@ bool CNamecoinHooks::CheckNameTxForMempool(const CTransactionRef& tx)
 }
 
 
-bool DisconnectNameTx(const CTransactionRef& tx, bool fMultiName)
+bool DisconnectNameTx(const CTransactionRef& tx)
 {
     if (tx->nVersion != NAMECOIN_TX_VERSION)
         return false;
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(fMultiName, tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty()) {
         LogPrintf("%s: could not decode name tx, skipping...", __func__);
         return false;
