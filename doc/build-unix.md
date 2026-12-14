@@ -131,7 +131,7 @@ ZMQ dependencies (provides ZMQ API):
 GUI dependencies:
 
 If you want to build bitcoin-qt, make sure that the required packages for Qt development
-are installed. Qt 5 is necessary to build the GUI.
+are installed. Qt 5.15.2 or newer is necessary to build the GUI.
 To build without GUI pass `--without-gui`.
 
 To build with Qt 5 you need the following:

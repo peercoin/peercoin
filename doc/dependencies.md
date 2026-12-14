@@ -22,7 +22,7 @@ These are the dependencies currently used by Bitcoin Core. You can find instruct
 | protobuf | [2.6.1](https://github.com/google/protobuf/releases) |  | No |  |  |
 | Python (tests) |  | [3.5](https://www.python.org/downloads) |  |  |  |
 | qrencode | [4.1.1](https://fukuchi.org/works/qrencode) |  | No |  |  |
-| Qt | [5.15.19](https://download.qt.io/archive/qt/5.15/) | [5.11.3](https://github.com/bitcoin/bitcoin/pull/24132) | No |  |  |
+| Qt | [5.15.19](https://download.qt.io/archive/qt/5.15/) | 5.15.2 | No |  |  |
 | XCB | [1.14](https://xcb.freedesktop.org/releases/) (Linux only) |  |  | Yes |  |
 | xkbcommon | [0.8.4](https://xkbcommon.org/download/) (Linux only) |  |  | Yes |  |
 | ZeroMQ | [4.3.5](https://github.com/zeromq/libzmq/releases) | 4.0.0 | No |  |  |
