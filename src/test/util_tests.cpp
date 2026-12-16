@@ -15,6 +15,7 @@
 #include <test/util/common.h>
 #include <test/util/random.h>
 #include <test/util/setup_common.h>
+#include <tinyformat.h>
 #include <uint256.h>
 #include <util/bitdeque.h>
 #include <util/byte_units.h>
@@ -932,10 +933,11 @@ BOOST_AUTO_TEST_CASE(test_FormatSubVersion)
     std::vector<std::string> comments2;
     comments2.emplace_back("comment1");
     comments2.push_back(SanitizeString(std::string("Comment2; .,_?@-; !\"#$%&'()*+/<=>[]\\^`{|}~"), SAFE_CHARS_UA_COMMENT)); // Semicolon is discouraged but not forbidden by BIP-0014
-    // peercoin branding: subversion always embeds the Peercoin agent segment.
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, std::vector<std::string>()),std::string("/Test:9.99.0/Peercoin:16.0.0(v0.16.0.0 Lepidoptera)/"));
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments),std::string("/Test:9.99.0(comment1)/Peercoin:16.0.0(v0.16.0.0 Lepidoptera)/"));
-    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments2),std::string("/Test:9.99.0(comment1; Comment2; .,_?@-; )/Peercoin:16.0.0(v0.16.0.0 Lepidoptera)/"));
+    const std::string peercoin{strprintf("/Peercoin:%d.%d.%d(%s)/", PEERCOIN_VERSION_MAJOR * 100 + PEERCOIN_VERSION_MINOR,
+                                         PEERCOIN_VERSION_REVISION, PEERCOIN_VERSION_BUILD, FormatFullVersion())};
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, {}), "/Test:9.99.0" + peercoin);
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments), "/Test:9.99.0(comment1)" + peercoin);
+    BOOST_CHECK_EQUAL(FormatSubVersion("Test", 99900, comments2), "/Test:9.99.0(comment1; Comment2; .,_?@-; )" + peercoin);
 }
 
 BOOST_AUTO_TEST_CASE(test_ParseFixedPoint)

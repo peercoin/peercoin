@@ -63,6 +63,11 @@ int main(int argc, char* argv[])
         BasicTestingSetup dummy{ChainType::REGTEST};
         return gArgs.GetDataDirNet() / "blocks";
     }());
+    std::string config_error;
+    if (!gArgs.ReadConfigFiles(config_error)) {
+        qWarning() << config_error;
+        return 1;
+    }
 
     std::unique_ptr<interfaces::Init> init = interfaces::MakeGuiInit(argc, argv);
     gArgs.ForceSetArg("-listen", "0");
