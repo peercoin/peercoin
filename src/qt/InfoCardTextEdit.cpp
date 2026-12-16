@@ -22,7 +22,7 @@ InfoCardTextEdit::InfoCardTextEdit() {
     //completer->setWrapAround(false);
     setCompleter(completer);
 
-	//commented cause Qt bug - somtimes it get zero width tab after text like "EMC\tA"
+	//commented cause Qt bug - sometimes it get zero width tab after text like "EMC\tA"
 	//qreal w = QFontMetricsF(font()).width(QLatin1Char('x')) * 4;
 	//if(w>0)
 	//	setTabStopDistance(w);

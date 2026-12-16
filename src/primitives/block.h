@@ -62,7 +62,7 @@ public:
     uint32_t nNonce;
     std::shared_ptr<CAuxPow> auxpow;
 
-    // emercoin: copy from CBlockIndex.nFlags from other clients. We need this information because we are using headers-first syncronization.
+    // emercoin: copy from CBlockIndex.nFlags from other clients. We need this information because we are using headers-first synchronization.
     int32_t nFlags;
 
 

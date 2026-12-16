@@ -1463,7 +1463,7 @@ void static ProcessGetBlockData(CNode* pfrom, const CChainParams& chainparams, c
         if (a_recent_block && a_recent_block->GetHash() == pindex->GetBlockHash()) {
             pblock = a_recent_block;
         } else if (0 && inv.type == MSG_WITNESS_BLOCK) {
-            // emercoin: We do not use this fast path, sice add to net block extra flags, 4 bytes
+            // emercoin: We do not use this fast path, since add to net block extra flags, 4 bytes
             // Fast-path: in this case it is possible to serve the block directly from disk,
             // as the network format matches the format on disk
             std::vector<uint8_t> block_data;
@@ -2648,7 +2648,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
 
         if (!AlreadyHave(inv) &&
             AcceptToMemoryPool(mempool, state, ptx, &fMissingInputs, false /* bypass_limits */, 0 /* nAbsurdFee */)) {
-            // emercoin: raise temerature for this peer
+            // emercoin: raise temperature for this peer
             pfrom->temperature  += (int32_t)::GetVirtualTransactionSize(*ptx);
             mempool.check(&::ChainstateActive().CoinsTip());
             RelayTransaction(tx.GetHash(), *connman);
@@ -3119,7 +3119,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
         cas_barrier();
         const uint256 hash2(pblock2->GetHash());
 
-        // Peer 0.8.0 proivdes incorrectly serialized block, or another peer malfunction
+        // Peer 0.8.0 provides incorrectly serialized block, or another peer malfunction
         if(pblock2->vtx.empty()) {
             char buf[256];
             sprintf(buf, "Unable unserialize block %s peer=%ld, dropped\n", hash2.ToString().c_str(), pfrom->GetId());
@@ -3129,7 +3129,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             Misbehaving(pfrom->GetId(), 100, buf);
             mapBlockSource.erase(hash2);
             MarkBlockAsReceived(hash2); // Clear InFlight status
-            return error(buf); // Stop processing right not, maybe next time will be more lucky
+            return error(buf); // Stop processing right now, maybe next time will be more lucky
         }
 
         int64_t nTimeNow = GetSystemTimeInSeconds();

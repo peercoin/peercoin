@@ -126,7 +126,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     CBlockIndex* pindexPrev = ::ChainActive().Tip();
     assert(pindexPrev != nullptr);
 
-    // attemp to find a coinstake
+    // attempt to find a coinstake
     if (pwallet) {
         *pfPoSCancel = true;
         pblock->nBits = GetNextTargetRequired(pindexPrev, true, chainparams.GetConsensus());
@@ -210,7 +210,7 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
                 coinbaseTx.vout.push_back(CTxOut(nReward - vout0, GetScriptForDestination(dest)));
                 reservedest.KeepDestination();
             } else
-                vout0 = nReward; // Revert back enrire reward to p2pk
+                vout0 = nReward; // Revert back entire reward to p2pk
         }
         coinbaseTx.vout[0].nValue = vout0;
     }
@@ -653,7 +653,7 @@ void PoSMiner(std::shared_ptr<CWallet> pwallet)
             int64_t now = GetTimeMicros();
             if(now > stun_next_request) {
                 ThreadGetMyExternalIP_STUN();
-                // Seqientially add ~1% to stun_timio_us, for slowly increase STUN request intervals
+                // Sequentially add ~1% to stun_timio_us, for slowly increase STUN request intervals
                 stun_timio_us += stun_timio_us / 128 + GetRandInt(1024 * 1024); // + ~0.5s randomization
                 stun_next_request = now + stun_timio_us;
             }
@@ -818,7 +818,7 @@ void static EmercoinMiner(const CChainParams& chainparams)
     if(pwallet == NULL)
         throw std::runtime_error("No coinbase script available (mining requires a wallet)");
 
-    // For coinbase, we always must use P2PK (pay to pubkey) output script, since pubkey is needes
+    // For coinbase, we always must use P2PK (pay to pubkey) output script, since pubkey is needed
     // for generate block signature.
     ReserveDestination reservedest(pwallet.get());
     CTxDestination dest;

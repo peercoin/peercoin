@@ -142,7 +142,7 @@ EmcDns::EmcDns(const char *bind_ip, uint16_t port_no,
     int ret = -1;
     // If bind IP started with ".", then we will create IPv4 socket
     // Otherwise, try to open IPv6 in dual mode.
-    // For INADDR_ANY, yous just "." as Bind IP, or ".0.0.0.0"
+    // For INADDR_ANY, use just "." as Bind IP, or ".0.0.0.0"
     if(bind_ip[0] == '.')
         bind_ip++; // Skip dot, use "-1" here
     else
@@ -265,7 +265,7 @@ EmcDns::EmcDns(const char *bind_ip, uint16_t port_no,
     // Setup m_daprand
     GetRandBytes((uint8_t *)&m_daprand, sizeof(m_daprand));
 
-    // Activate DAP only if specidied dapsize
+    // Activate DAP only if specified dapsize
     // If no memory, DAP is inactive - this is not critical problem
     if(dapsize) {
       dapsize += dapsize - 1;
@@ -780,7 +780,7 @@ uint16_t EmcDns::HandleQuery() {
           LogPrintf("EmcDns::HandleQuery: TLD-suffix=[.%s] is not specified in given key=%s; return NXDOMAIN\n", p_tld, key);
 	return 3; // TLD-suffix is not specified, so NXDOMAIN
       }
-      p_tld++; // Set PTR after dot, to the suffix lile .[coin]
+      p_tld++; // Set PTR after dot, to the suffix like .[coin]
       const char *allowed_tld;
       do {
         pos += step;
@@ -821,7 +821,7 @@ uint16_t EmcDns::HandleQuery() {
       if(search_rc <= 0) {
         // 1 = success
         // 0 = unsuccessful
-        // Neg value - how many unsuccessfull attempts in privileged domain sigcheck iterations
+        // Neg value - how many unsuccessful attempts in privileged domain sigcheck iterations
 	CheckDAP(key, key - key_end, 240 - search_rc); // allowed 4/2 false searches for non-exists domain
 	return 3; // empty answer, not found, return NXDOMAIN
       }
@@ -840,7 +840,7 @@ uint16_t EmcDns::HandleQuery() {
       // if no way down - maybe, we can create REF-answer from NS-records
       if(step_next == false && TryMakeref(m_label_ref + (*cur_ndx_p - key)))
 	return 0;
-      // if cannot create REF - just ANSWER for 3rd+ subsomain domain (ignore prefix/subdomain)
+      // if cannot create REF - just ANSWER for 3rd+ subdomain domain (ignore prefix/subdomain)
       check_domain_sig = false; // Do not check signatures for child subdomains
     } while(step_next);
 
@@ -1138,7 +1138,7 @@ int EmcDns::Fill_RD_DName(char *txt, uint8_t mxsz, int8_t txtcor) {
         *m_snd++ = 0;
   } // else - domain field
 
-  // Complete last tolen (empty, too)
+  // Complete last token (empty, too)
   *tok_sz = tok_len;
 
   uint16_t len = m_snd - snd0 - 2;
@@ -1485,7 +1485,7 @@ int EmcDns::SpfunENUM(uint8_t len, uint8_t **domain_start, uint8_t **domain_end)
           HandleE2U(strcpy(m_value, e2u->c_str()));
     } // tf processing
 
-    // For ENUM reuqest, there is lot of unsucessful requests from same PBX.
+    // For ENUM request, there is lot of unsuccessful requests from same PBX.
     // Thus, for ENUM, we do not create "unsuccessful request penalty", and return 0-code as same as OK.
     // But, we set flag NXDOMAIN here directly within answer
     if(m_hdr->ANCount == 0)
@@ -1501,7 +1501,7 @@ int EmcDns::SpfunENUM(uint8_t len, uint8_t **domain_start, uint8_t **domain_end)
 #define ENC3(a, b, c) (a | (b << 8) | (c << 16))
 
 /*---------------------------------------------------*/
-// Generate answewr for found EMUM NVS record
+// Generate answer for found ENUM NVS record
 void EmcDns::Answer_ENUM(const char *q_str, bool sigOK) {
   // DIG checks NAPTR answer for regex, and prints error, if undef variable applied:
   // BAD: strcpy(m_value, "SIG=ver:enum|H+P0LucJJVRbPhKWotFS2Zr5o40501M4U1SmZ6ClDXUnBY6oQg1k9Kk+J+iLFcZ/FbUTk/rbt/169GtPt7vdTDY=\nE2U+sip=100|11|!^.*$!sip:\\1@postmet.com!");
@@ -1562,7 +1562,7 @@ void EmcDns::HandleE2U(char *e2u) {
   if(data == NULL)
     return;
 
-  // Cleanum sufix for service; Service started from E2U
+  // Cleanup suffix for service; Service started from E2U
   for(char *p = data; *--p <= 040; *p = 0) {}
 
   unsigned int ord, pref;
@@ -1675,8 +1675,8 @@ bool EmcDns::CheckEnumSig(const char *q_str, char *sig_str, char sig_separ) {
         memcpy(valbuf, &nti.value[0], nti.value.size());
         valbuf[nti.value.size()] = 0;
 
-	// Proces Signatures Revocation list[s] in the format:
-        // SRL=nBits|Templete
+	// Process Signatures Revocation list[s] in the format:
+        // SRL=nBits|Template
         // like:
 	// SRL=5|srl:hello-%02x
 	ver.mask = VERMASK_NOSRL;
@@ -1742,10 +1742,10 @@ bool EmcDns::CheckEnumSig(const char *q_str, char *sig_str, char sig_separ) {
 	return false; // Signature check did not passed
 
     if(ver.mask == VERMASK_NOSRL)
-	return true; // This verifiyer does not have active SRL
+	return true; // This verifier does not have active SRL
 
     // Compute a simple hash from q_str like enum:17771234567:0
-    // This hash must be used by verifiyers for build buckets
+    // This hash must be used by verifiers for build buckets
     uint32_t h = 0x5555;
     for(const char *p = q_str; *p; p++)
 	h += (h << 5) + *p;

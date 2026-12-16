@@ -253,7 +253,7 @@ static UniValue generatetoaddress(const JSONRPCRequest& request)
     return generateBlocks(GetScriptForDestination(destination), nullptr, signing_key, nGenerate, nMaxTries);
 } // generatetoaddress
 
-// Keep in RAM until 1st submitblock. We assume, miner do not use strabge combination of generate+generatetoaddress.
+// Keep in RAM until 1st submitblock. We assume, miner do not use strange combination of generate+generatetoaddress.
 static ReserveDestination *s_reservedest_generate = NULL;
 
 /*--------------------------------------------------------------------------------*/

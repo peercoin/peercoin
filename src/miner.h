@@ -5,7 +5,7 @@
 
 /*
  * For build client with CPU PoW miner support,
- * write into auto-genearated config file src/config/bitcoin-config.h following line:
+ * write into auto-generated config file src/config/bitcoin-config.h following line:
  * #define POW_MINING 1
  *
 */

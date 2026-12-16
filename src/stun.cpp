@@ -379,7 +379,7 @@ int GetExternalIPbySTUN(struct sockaddr_in *mapped, const char **srv, uint16_t s
       } while(b != 0);
   } while(a != 1);
 
-  int attempt; // runs in 8 birs offset, for keep flags in low byte
+  int attempt; // runs in 8 bits offset, for keep flags in low byte
   for(attempt = 256; attempt < 64 * 256; attempt += 256) {
     if(ShutdownRequested())
       break;

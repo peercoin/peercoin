@@ -140,7 +140,7 @@ void RandPayRequest::process_(PaymentServer* server) {
 		}
 	}
 	if(makePayment()) {
-		//sucess dialog will be shown after network reply finishes
+		//success dialog will be shown after network reply finishes
 	}
 	if(!_error.isEmpty()) {
 		emitMessage(_server, _error);

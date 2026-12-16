@@ -27,7 +27,7 @@ unsigned int CBlock::GetStakeEntropyBit(int32_t height) const
     if (IsProtocolV04(nTime))
         nEntropyBit = UintToArith256(GetHash()).GetLow64() & 1llu;// last bit of block hash
     else if (height > -1 && height <= vEntropyBits_number_of_blocks)
-        // old protocol for entropy bit pre v0.4; exctracted from precomputed table.
+        // old protocol for entropy bit pre v0.4; extracted from precomputed table.
         nEntropyBit = (vEntropyBits[height >> 5] >> (height & 0x1f)) & 1;
 
     return nEntropyBit;

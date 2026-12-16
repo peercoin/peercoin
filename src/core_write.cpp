@@ -160,7 +160,7 @@ void ScriptPubKeyToUniv(const CScript& scriptPubKey,
     if (fIncludeHex)
         out.pushKV("hex", HexStr(scriptPubKey.begin(), scriptPubKey.end()));
 
-    // New Bictoin does not print address for TX_PUBKEY
+    // New Bitcoin does not print address for TX_PUBKEY
     // We still print it.
     bool destOK = ExtractDestinations(scriptPubKey, type, addresses, nRequired);
     out.pushKV("type", GetTxnOutputType(type));

@@ -17,7 +17,7 @@ using namespace std;
 #define EMCDNS_PORT		5335
 #define EMCDNS_DAPBLOOMSTEP	3				// 3 steps in bloom filter
 #define EMCDNS_DAPSHIFTDECAY	8				// Dap time shift 8 = 256 secs (~4min) in decay
-#define EMCDNS_DAPTRESHOLD	(4 << EMCDNS_DAPSHIFTDECAY)	// ~4r/s found name, ~1 r/s - clien IP
+#define EMCDNS_DAPTRESHOLD	(4 << EMCDNS_DAPSHIFTDECAY)	// ~4r/s found name, ~1 r/s - client IP
 
 #define VERMASK_NEW	-1
 #define VERMASK_NOSRL	(1 << 16)	// ENUM: undef/missing mask for Signature Revocation List
@@ -126,7 +126,7 @@ class EmcDns {
     SOCKET    m_sockfd;
     int       m_rcvlen;
     uint32_t  m_timestamp;
-    uint32_t  m_mintemp; // Saved minimal DAP-remperature
+    uint32_t  m_mintemp; // Saved minimal DAP-temperature
     uint32_t  m_daprand; // DAP random value for universal hashing
     uint32_t  m_dapmask, m_dap_treshold;
     uint32_t  m_ttl;

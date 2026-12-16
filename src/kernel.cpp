@@ -561,7 +561,7 @@ CAmount GetQuantProtection() {
     while(*quantprotection_str && *quantprotection_str <= ' ')
         quantprotection_str++;
     if(*quantprotection_str == '-') {
-        neg_quantprotection = true; // wil be used as fixed value
+        neg_quantprotection = true; // will be used as fixed value
         quantprotection_str++;
     }
     if (!ParseMoney(quantprotection_str, nQuantProtection) || !MoneyRange(nQuantProtection))
@@ -809,7 +809,7 @@ bool CreateCoinStake(CWallet* pwallet, unsigned int nBits, int64_t nSearchInterv
     // - practically, it almost never happening
     // - dust is useful in DP TX optimizer
     // - after unpack p2sh/p2wsh scriptPubKeyKernel is changed, need control it
-    // ATTN - adrer reorg for quant protection, need update this code, if decide return bacl collect inputs
+    // ATTN - after reorg for quant protection, need update this code, if decide return back collect inputs
     for (const auto& pcoin : setCoins)
     {
         // Attempt to add more inputs
@@ -882,7 +882,7 @@ bool CreateCoinStake(CWallet* pwallet, unsigned int nBits, int64_t nSearchInterv
         }
 
         if(nActualCredit > 0) {
-            // Still exists some undisribuded balance
+            // Still exists some undistributed balance
             if(nSplitPos == 0                       // Split is disabled by config
                     || vout1_p2pk == nReward        // nSplitPos < 0 and all reward fit into p2pk
                     || vout1_p2pk > nCredit / 4     // Quart of the credit is already spent within QuantProtection

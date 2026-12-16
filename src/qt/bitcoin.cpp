@@ -420,7 +420,7 @@ static void ui_notify_callback() {
 
 int GuiMain(int argc, char* argv[])
 {
-    // allow to emit UI-chhanged event from walletpassphrase
+    // allow to emit UI-changed event from walletpassphrase
     EMC_Notify_UI_Changed = ui_notify_callback;
 #ifdef WIN32
     util::WinCmdLineArgs winArgs;

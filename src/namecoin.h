@@ -115,7 +115,7 @@ public:
     // this will fail if you try to add a name that already exist
     bool WriteSingleName(const std::string& address, const CNameVal& name) {
         std::set<CNameVal> names;
-        Read(address, names); // note: address will not exist if this is the first time we are writting it
+        Read(address, names); // note: address will not exist if this is the first time we are writing it
         return names.insert(name).second && Write(address, names);
     }
 

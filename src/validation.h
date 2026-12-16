@@ -833,7 +833,7 @@ struct TokBucketPoS {
     float     _bucket;           // bucket value
     uint32_t  _time_last_header; // Time of last header from this IP/peer
     uint32_t  _time_presented;   // Local time, when last header presented
-    int16_t   _flags;            // 1=inbound 2=outbiund 4=headers_requested
+    int16_t   _flags;            // 1=outbound 2=inbound 4=headers_requested
 
     TokBucketPoS();
     void SetIO(bool fInbound);

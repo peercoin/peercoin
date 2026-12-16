@@ -15,7 +15,7 @@ class RandPayRequest: public QUrlQuery {
 		double _amount = 0;
 		QString _chap;//short for 'challenge protocol'
 		quint64 _risk = 0;
-		quint64 _timeout = 0;//opional
+		quint64 _timeout = 0;//optional
 		QUrl _submit;
 	
 	protected:

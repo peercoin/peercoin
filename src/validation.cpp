@@ -146,7 +146,7 @@ CScript COINBASE_FLAGS;
 
 // emercoin stuff
 bool fAlerts = DEFAULT_ALERTS;
-CHooks* hooks = InitHook(); //this adds namecoin hooks which allow splicing of code inside standart emercoin functions.
+CHooks* hooks = InitHook(); //this adds namecoin hooks which allow splicing of code inside standard emercoin functions.
 std::map<uint256, recentPoSHeadersValue> recentPoSHeaders;
 uint256 vStakeSeen[1024];
 bool fNameAddressIndex = false;
@@ -203,7 +203,7 @@ std::unique_ptr<CBlockTreeDB> pblocktree;
 static void FindFilesToPruneManual(std::set<int>& setFilesToPrune, int nManualPruneHeight);
 static void FindFilesToPrune(std::set<int>& setFilesToPrune, uint64_t nPruneAfterHeight);
 // emercoin:
-// If fRandPayLast is passed it will do a seperate check for randpay at last step and it if failed it will use REJECT_RANDPAY code.
+// If fRandPayLast is passed it will do a separate check for randpay at last step and it if failed it will use REJECT_RANDPAY code.
 // This is used to understand why tx failed - because randpay check or because of other reasons.
 // UPD: fRandPayLast performed ALWAYS, flag deleted
 bool CheckInputs(const CTransaction& tx, CValidationState &state, const CCoinsViewCache &inputs, unsigned int flags, bool cacheSigStore, bool cacheFullScriptStore, PrecomputedTransactionData& txdata, std::vector<CScriptCheck> *pvChecks = nullptr);
@@ -1169,7 +1169,7 @@ bool CChainState::IsInitialBlockDownload() const
 #if 1
     int64_t nextChecktime = m_NextCheckTime.load(std::memory_order_relaxed);
     if(nextChecktime == 0)
-        return false; // Alredy downloaded - always false
+        return false; // Already downloaded - always false
     const int     nBlocksPerSec = 600000 / (5 * 60); // Optimistic assume, 5min for 600K chain
     const int64_t nUsecInSec    = 1000000LL;
     int64_t now = GetTimeMicros();
@@ -1666,7 +1666,7 @@ int ApplyTxInUndo(Coin&& undo, CCoinsViewCache& view, const COutPoint& out)
             // Tried undo.nTime, got the error on TX=0d049e122d0adf4d993b9a5e5a0f2ebaebf74d016416d3dc8db19d2ae508b743
             // bad-txns-spent-too-early
             // Checked TX times - they are OK. Thus, seems like this undo generates error
-            // Seems like input TX time is assinged to output time of THIS TX, and failed condition (this_time > prev_time).
+            // Seems like input TX time is assigned to output time of THIS TX, and failed condition (this_time > prev_time).
             // But this is strange, because of out -- is out of prev-utxo, must be earlier than this one. Need to debug.
             // Maybe view.AccessCoin returns cache info with wrong nTime
             // Or maybe, nTime is nTimeIn (appearing time), and can be disordered vs ThisTX generation time
@@ -1986,7 +1986,7 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
 
     nBlocksTotal++;
 
-    // We disable signature/scipt checks for a blocks with height lower than last
+    // We disable signature/script checks for a blocks with height lower than last
     // hard checkpoint. If current block will be invalid, then entire descendant chain for
     // this block will have other hashes, and download for this branch will be blocked by
     // a next hard checkpoint.
@@ -3684,7 +3684,7 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, bool fProofOfSta
             return true;
         }
 
-        if (!CheckBlockHeader(block, state, chainparams.GetConsensus(), !fProofOfStake))  // this should exectute only for PoW blocks
+        if (!CheckBlockHeader(block, state, chainparams.GetConsensus(), !fProofOfStake))  // this should execute only for PoW blocks
             return error("%s: Consensus::CheckBlockHeader: %s, %s", __func__, hash.ToString(), FormatStateMessage(state));
 
         // Get prev block index
@@ -5559,7 +5559,7 @@ void CleanMapBlockIndex() {
     for (auto& it : vit) {
         if ((*it).second.pindex->pprev == nullptr) {
             BlockMap::iterator mi = g_blockman.m_block_index.find((*it).first);
-            assert(mi != g_blockman.m_block_index.end());  // it should exist because no other function deletes specific elemets
+            assert(mi != g_blockman.m_block_index.end());  // it should exist because no other function deletes specific elements
             delete (*mi).second;
             g_blockman.m_block_index.erase(mi);
 
@@ -5581,7 +5581,7 @@ unsigned int CDataStream::DBGcrc() {
 //------- PoS scam protection code, based on TokenBucket algorithm ---------
 // Time of last historical header
 static uint32_t s_LastHistHeaderTime = ~0U;
-// Token buckets to control peers activity and detect PoS scamers
+// Token buckets to control peers activity and detect PoS scammers
 std::map<CNetAddr, TokBucketPoS> mapTokBucketPoS GUARDED_BY(cs_main);
 
 static const float    bucket_limit = 1000; // Usually +1.6 token per header
