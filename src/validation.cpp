@@ -1165,7 +1165,12 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     //if (IsProtocolV12(tx.nTime))
     //    scriptVerifyFlags &= SCRIPT_VERIFY_TAPROOT;
 
-    // peercoin: SCRIPT_VERIFY_ANYPREVOUT removed upstream in v31-era script flags; taproot-only activation here
+    // Match the next block's v15 activation. Before activation, keep BIP118
+    // keys nonstandard just like other upgradeable tapscript keys.
+    if (!IsProtocolV15(m_active_chainstate.m_chain.Tip())) {
+        scriptVerifyFlags &= ~SCRIPT_VERIFY_ANYPREVOUT;
+        scriptVerifyFlags |= SCRIPT_VERIFY_DISCOURAGE_ANYPREVOUT;
+    }
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.

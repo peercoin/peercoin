@@ -184,6 +184,7 @@ BASE_SCRIPTS = [
     'rpc_named_arguments.py',
     'rpc_uptime.py',
     'p2p_leak.py',
+    'feature_anyprevout.py',
     'feature_discover.py',
     'feature_bind_port_externalip.py',
     'wallet_send.py --legacy-wallet',

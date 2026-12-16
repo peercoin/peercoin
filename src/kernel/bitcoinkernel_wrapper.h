@@ -94,6 +94,7 @@ enum class ScriptVerificationFlags : btck_ScriptVerificationFlags {
     CHECKSEQUENCEVERIFY = btck_ScriptVerificationFlags_CHECKSEQUENCEVERIFY,
     WITNESS = btck_ScriptVerificationFlags_WITNESS,
     TAPROOT = btck_ScriptVerificationFlags_TAPROOT,
+    ANYPREVOUT = btck_ScriptVerificationFlags_ANYPREVOUT,
     ALL = btck_ScriptVerificationFlags_ALL
 };
 

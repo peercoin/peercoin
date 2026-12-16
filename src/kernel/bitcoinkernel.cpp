@@ -65,6 +65,7 @@ bool is_valid_flag_combination(script_verify_flags flags)
 {
     if (flags & SCRIPT_VERIFY_CLEANSTACK && ~flags & (SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS)) return false;
     if (flags & SCRIPT_VERIFY_WITNESS && ~flags & SCRIPT_VERIFY_P2SH) return false;
+    if (flags & SCRIPT_VERIFY_ANYPREVOUT && ~flags & SCRIPT_VERIFY_TAPROOT) return false;
     return true;
 }
 

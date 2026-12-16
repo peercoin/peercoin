@@ -20,6 +20,25 @@
 
 BOOST_FIXTURE_TEST_SUITE(validation_tests, TestingSetup)
 
+BOOST_AUTO_TEST_CASE(anyprevout_activation)
+{
+    // Mainnet v15 requires both the previous block's height and time.
+    const uint256 hash{};
+    CBlockIndex prev, block;
+    block.phashBlock = &hash;
+    block.pprev = &prev;
+    prev.nHeight = 801330;
+    prev.nTime = 1741780800;
+    const auto enabled = [&] {
+        return bool(GetBlockScriptFlags(block, *m_node.chainman) & SCRIPT_VERIFY_ANYPREVOUT);
+    };
+    BOOST_CHECK(!enabled());
+    ++prev.nHeight;
+    BOOST_CHECK(enabled());
+    --prev.nTime;
+    BOOST_CHECK(!enabled());
+}
+
 BOOST_AUTO_TEST_CASE(signet_parse_tests)
 {
     ArgsManager signet_argsman;
