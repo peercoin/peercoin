@@ -4591,10 +4591,8 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     // the full block's proof type is determined by the presence of a
     // coinstake transaction. Require both views to agree before using the
     // header-derived block index for proof validation and chain trust
-    // accounting. Measure the block's proof type by coinstake presence, not
-    // by the attacker-supplied nFlags, which CBlock::IsProofOfStake() would
-    // otherwise short-circuit on. Treat a mismatch as a mutated block so an
-    // attacker cannot poison the shared block hash with an invalid marker.
+    // accounting. Treat a mismatch as a mutated block so an attacker cannot
+    // poison the shared block hash with an invalid marker.
     const bool block_has_coinstake{block.vtx.size() > 1 && block.vtx[1]->IsCoinStake()};
     if (pindex->IsProofOfStake() != block_has_coinstake) {
         return state.Invalid(BlockValidationResult::BLOCK_MUTATED, "bad-proof-type",

@@ -162,17 +162,16 @@ BOOST_AUTO_TEST_CASE(reject_mismatched_proof_type)
         auto block = Block(Params().GenesisBlock().GetHash());
         block->nFlags |= CBlockIndex::BLOCK_PROOF_OF_STAKE;
 
-        BOOST_CHECK(block->nFlags & CBlockIndex::BLOCK_PROOF_OF_STAKE);
-        // Proof type of a full block must be measured by coinstake presence:
-        // CBlock::IsProofOfStake() short-circuits on the attacker-supplied
-        // nFlags and cannot be used as the ground truth here.
-        BOOST_CHECK(block->vtx.size() == 1 || !block->vtx[1]->IsCoinStake());
+        // Headers use the uncommitted marker during headers-first sync, but a
+        // full block derives its proof type exclusively from its transactions.
+        BOOST_CHECK(block->GetBlockHeader().IsProofOfStake());
+        BOOST_CHECK(!block->IsProofOfStake());
 
         block = FinalizeBlock(std::move(block));
 
-        // The marker is not committed to by the block hash. Exercise both the
-        // network block retaining it and one whose marker differs from the
-        // already-cached header.
+        // nFlags is not part of the block hash. Exercise both a full block that
+        // repeats the malicious header marker and one whose marker is changed
+        // after the header has already been cached as PoS.
         if (!retain_pos_marker_in_block) {
             block->nFlags &= ~CBlockIndex::BLOCK_PROOF_OF_STAKE;
         }
