@@ -5,13 +5,13 @@
 """Test the activation of the V10 rules (block version 10).
 
 V10 activates once block version 10 has the supermajority of the last
-blocks (850 of 1000 on regtest, PoW and PoS counted separately). From then
+blocks (850 of 1000 on regtest, PoW and PoS counted together). From then
 on, blocks of older versions are rejected, and peers older than
 V10_PROTO_VERSION are disconnected.
 
 - Blocks of version 9 are accepted while V10 is not active.
 - A peer with protocol version 70015 stays connected while V10 is not active.
-- V10 activates exactly when version 10 blocks reach 85% of the window.
+- V10 activates exactly when the window holds 850 version 10 blocks.
 - After that a version 9 block is rejected with bad-version, and the old
   peer is disconnected, while a 70016 peer stays.
 """
@@ -22,7 +22,7 @@ from test_framework.mininode import P2PInterface
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import assert_equal, wait_until
 
-REQUIRED, WINDOW = 850, 1000
+REQUIRED = 850  # of the last 1000 blocks; the chain below is shorter than that
 OLD_BLOCK_VERSION = (BLOCK_VERSION & ~0xff) | 9
 
 
@@ -32,12 +32,6 @@ class OldPeer(P2PInterface):
         create_conn = super().peer_connect(*args, **kwargs)
         self.on_connection_send_msg.nVersion = 70015
         return create_conn
-
-
-def v10_active(n_old, n_new):
-    """IsSuperMajority(10) for the next block, when the window holds n_old
-    blocks older than version 10 and n_new blocks of version 10 (all PoW)."""
-    return n_new * WINDOW >= REQUIRED * (n_old + n_new)
 
 
 class V10ActivationTest(BitcoinTestFramework):
@@ -65,7 +59,6 @@ class V10ActivationTest(BitcoinTestFramework):
         node.generatetoaddress(10, addr)
         assert_equal(node.getblockheader(node.getbestblockhash())["version"] & 0xff, 9)
         self.restart_node(0)
-        n_old = 11  # the genesis block has version 1
 
         self.log.info("An old peer connects while V10 is not active")
         old_peer = node.add_p2p_connection(OldPeer())
@@ -73,27 +66,18 @@ class V10ActivationTest(BitcoinTestFramework):
         assert old_peer.is_connected
 
         self.log.info("Mine version 10 blocks up to one block before activation")
-        n_new = 0
-        while not v10_active(n_old, n_new + 1):
-            n_new += 1
-        node.generatetoaddress(n_new, addr)
+        node.generatetoaddress(REQUIRED - 1, addr)
         assert_equal(node.getblockheader(node.getbestblockhash())["version"] & 0xff, 10)
-        assert not v10_active(n_old, n_new)
 
         self.log.info("A version 9 block is accepted while V10 is not active")
         block, result = self.submit_old_block()
         assert_equal(result, None)
         assert_equal(node.getbestblockhash(), block.hash)
-        n_old += 1
         old_peer.sync_with_ping()
         assert old_peer.is_connected
 
-        self.log.info("Mine version 10 blocks until V10 activates")
-        mined = 0
-        while not v10_active(n_old, n_new):
-            n_new += 1
-            mined += 1
-        node.generatetoaddress(mined, addr)
+        self.log.info("One more version 10 block activates V10")
+        node.generatetoaddress(1, addr)
 
         self.log.info("A version 9 block is rejected once V10 is active")
         tip = node.getbestblockhash()

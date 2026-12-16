@@ -205,34 +205,14 @@ CBlockHeader CBlockIndex::GetBlockHeader() const {
 
 bool IsSuperMajority(int minVersion, const CBlockIndex* pstart, unsigned int nRequired, const Consensus::Params& params) {
     unsigned int nToCheck = params.nToCheckBlockUpgradeMajority;
-#if 1
-    unsigned nBlocksPoW[2]; // 0 is not match supermajority, 1 is match
-    unsigned nBlocksPoS[2]; // 0 is not match supermajority, 1 is match
-    nBlocksPoW[0] = nBlocksPoW[1] = nBlocksPoS[0] = nBlocksPoS[1] = 0;
-
-    for (unsigned int i = 0; i < nToCheck && pstart != NULL; i++) {
-        unsigned *arr = pstart->IsProofOfWork()? nBlocksPoW : nBlocksPoS;
-        arr[!!(pstart->GetBlockVersion() >= minVersion)]++;
-        pstart = pstart->pprev;
-    }
-    // Calculation: Both block types, PoW/PoS. Must match SuperMajority:
-    //         match / (match + not_match) > required / num_To_Check
-    // Or same: match * num_To_Check >= required * (match + not_match)
-    return nBlocksPoW[1] * nToCheck >= nRequired * (nBlocksPoW[0] + nBlocksPoW[1])
-        && nBlocksPoS[1] * nToCheck >= nRequired * (nBlocksPoS[0] + nBlocksPoS[1]);
-#else
     unsigned int nFound = 0;
     for (unsigned int i = 0; i < nToCheck && nFound < nRequired && pstart != NULL; i++)
     {
-        if (pstart->GetBlockVersion() >= minVersion) {
+        if (pstart->GetBlockVersion() >= minVersion)
             ++nFound;
-            if(nFound >= nRequired)
-                return true;
-        }
         pstart = pstart->pprev;
     }
-    return false;
-#endif
+    return (nFound >= nRequired);
 }
 
 // ppcoin: find last block index up to pindex

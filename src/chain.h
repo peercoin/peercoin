@@ -545,6 +545,8 @@ public:
  * Returns true if there are nRequired or more blocks of minVersion or above
  * in the last Params().ToCheckBlockUpgradeMajority() blocks, starting at pstart
  * and going backwards.
+ * PoW and PoS blocks are counted together. Counted apart, the share of one kind
+ * could drop as its blocks leave the window, and the supermajority could be lost.
  */
 bool IsSuperMajority(int minVersion, const CBlockIndex* pstart, unsigned int nRequired, const Consensus::Params& params);
 const CBlockIndex* GetLastBlockIndex(const CBlockIndex* pindex, bool fProofOfStake);

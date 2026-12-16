@@ -8,7 +8,7 @@
 - Once they are old enough, the -stakegen minter of node 0 creates a proof-of-stake block:
   coinbase without value, coinstake as the second transaction, a stake reward, a signature.
 - Its kernel hash follows the V10 rule: it takes the height of the source block and the id
-  of the source transaction. (V10 is active, as all blocks of the chain have version 10.)
+  of the source transaction. (The test first mines enough version 10 blocks to activate V10.)
 - The other node accepts it, and both agree on the chain afterwards.
 """
 
@@ -25,6 +25,7 @@ from test_framework.util import (
 
 STAKE_MIN_AGE = 24 * 60 * 60     # regtest nStakeMinAge
 BLOCK_STEP = 5 * 60              # spacing of the PoW blocks built below
+V10_REQUIRED = 850               # regtest nRejectBlockOutdatedMajority
 SPREAD_BLOCKS = 30               # 2.5 h of chain time: beyond the 1.2 h stake modifier selection interval
 
 
@@ -69,6 +70,10 @@ class PoSMintingTest(BitcoinTestFramework):
     def run_test(self):
         node0, node1 = self.nodes
         assert_greater_than(node0.getbalance(), 0)
+
+        self.log.info("Activate V10")
+        node1.generate(V10_REQUIRED)
+        self.sync_all()
 
         self.log.info("Spread PoW blocks over time, so that stake modifiers get generated")
         t = node0.getblock(node0.getbestblockhash())["time"]
