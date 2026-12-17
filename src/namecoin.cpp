@@ -113,7 +113,7 @@ bool CalculateExpiresAt(CNameRecord& nameRec)
     return true;
 }
 
-// Tests if name is active. You can optionaly specify at which height it is/was active.
+// Tests if name is active. You can optionally specify at which height it is/was active.
 bool NameActive(const CNameVal& name, int currentBlockHeight = -1)
 {
     CNameRecord nameRec;
@@ -131,7 +131,7 @@ bool NameActive(const CNameVal& name, int currentBlockHeight = -1)
 
 // Returns minimum name operation fee rounded down to cents. Should be used during|before transaction creation.
 // If you wish to calculate if fee is enough - use IsNameFeeEnough() function.
-// Generaly:  GetNameOpFee() > IsNameFeeEnough().
+// Generally:  GetNameOpFee() > IsNameFeeEnough().
 CAmount GetNameOpFee(const CBlockIndex* pindex, const int nRentalDays, int op, const CNameVal& name, const CNameVal& value)
 {
     if (op == OP_NAME_DELETE)
@@ -216,7 +216,7 @@ static bool IsNameFeeEnough(const std::vector<NameTxInfo> &vnti, const CBlockInd
 
 bool CNamecoinHooks::IsNameFeeEnough(const CTransactionRef& tx, const CAmount& txFee)
 {
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     return ::IsNameFeeEnough(vnti, ::ChainActive().Tip(), txFee);
 } // CNamecoinHooks::IsNameFeeEnough
 
@@ -412,15 +412,7 @@ void GetNameList(const CNameVal& nameUniq, std::map<CNameVal, NameTxInfo> &mapNa
 
     // add all names from wallet tx that are in blockchain
     for (const auto &item : pwallet->mapWallet) {
-        CBlockIndex* pindexPrev;
-        if (item.second.m_confirm.status == CWalletTx::CONFIRMED) {
-            pindexPrev = LookupBlockIndex(item.second.m_confirm.hashBlock);
-            assert(pindexPrev); // confirmed transaction should never point to non-existing block index
-            pindexPrev = pindexPrev->pprev;
-        } else
-            pindexPrev = ::ChainActive().Tip();
-
-        std::vector<NameTxInfo> vntiWallet = DecodeNameTx(IsV8Enabled(pindexPrev, Params().GetConsensus()), item.second.tx);
+        std::vector<NameTxInfo> vntiWallet = DecodeNameTx(item.second.tx);
         for (const auto& ntiWallet : vntiWallet) {
             if (mapNames.count(ntiWallet.name)) // already added info about this name
                 continue;
@@ -1136,7 +1128,7 @@ UniValue name_delete(const JSONRPCRequest& request)
 /*---------------------------------------------------------------------------------------------*/
 const static int  opndx2OP[]   = { OP_NAME_NEW, OP_NAME_UPDATE, OP_NAME_DELETE };
 const static char name_OP[][8] = { "NEW",       "UPDATE",       "DELETE"       };
-// Returns 0,1,2 for { "NEW", "UPDATE", "DELETE" } josn key
+// Returns 0,1,2 for { "NEW", "UPDATE", "DELETE" } json key
 static int name_opndx(const UniValue &nameInfo) {
     int opndx = -1; // undef operation
     for(int i = 0; i < 3; i++)
@@ -1228,7 +1220,7 @@ UniValue name_updatemany(const JSONRPCRequest& request)
     return ret.hex.GetHex();
 }
 
-// this function does not verify the existance of json input fields - it just assumes that they were correctly set
+// this function does not verify the existence of json input fields - it just assumes that they were correctly set
 NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
     NameTxReturn ret;
     ret.err_code = RPC_INTERNAL_ERROR; // default value in case of abnormal exit
@@ -1244,18 +1236,11 @@ NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
     auto locked_chain = pwallet->chain().lock();
     LOCK2(cs_main, pwallet->cs_wallet);
 
-    bool fMultiName = IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus());
-    if (!fMultiName && names.size() > 1) {
-        ret.err_code = RPC_INVALID_PARAMETER;
-        ret.err_msg = "Multi-name are not enabled yet...";
-        return ret;
-    }
-
     CAmount nameFee = 0;
     std::set<CNameVal> dup_names; // Name duplicate within transaction is not allowed
     std::vector<CScript> vNameScript;
 
-    // This TX will be convertee to TxRef, and passed to CreateTransaction.
+    // This TX will be converted to TxRef, and passed to CreateTransaction.
     // Vins of this TX will be used for add to nameTX vins for spend name coins
     CMutableTransaction tmpTx;
     tmpTx.nVersion = NAMECOIN_TX_VERSION;
@@ -1283,7 +1268,7 @@ NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
             return ret;
         }
 
-        // check if op can be aplied to name remaining time
+        // check if op can be applied to name remaining time
         if (NameActive(name)) {
             if (op == OP_NAME_NEW) {
                 ret.err_msg = "name_new on an unexpired name";
@@ -1456,7 +1441,7 @@ NameTxReturn name_operation(UniValue names, CWallet* pwallet) {
     // Pass accumulated NameVINs into CreateTransaction(), get return final name TX
     CTransactionRef tx = MakeTransactionRef(std::move(tmpTx));
 
-    if (!pwallet->CreateTransaction(nameFee, fMultiName, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control)) {
+    if (!pwallet->CreateTransaction(nameFee, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control)) {
         if (!fSubtractFeeFromAmount && nValue + nFeeRequired > curBalance)
             ret.err_msg = strprintf("Error: This transaction requires a transaction fee of at least %s", FormatMoney(nFeeRequired));
         return ret;
@@ -1587,7 +1572,7 @@ bool CNamecoinHooks::CheckPendingNames(const CTransactionRef& tx)
     if (tx->vout.size() < 1)
         return error("%s: no output in tx %s\n", __func__, tx->GetHash().ToString());
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     if (vnti.empty())
         return error("%s: could not decode name script in tx %s\n", __func__, tx->GetHash().ToString());
 
@@ -1607,7 +1592,7 @@ void CNamecoinHooks::AddToPendingNames(const CTransactionRef& tx)
         return;
     }
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx);
     if (vnti.empty()) {
         LogPrintf("%s : could not decode name script in tx %s\n", __func__, tx->GetHash().ToString());
         return;
@@ -1699,7 +1684,7 @@ static bool CheckName(const NameTxInfo& nti, const CTransactionRef& tx, int nHei
             goto reterr;
     }
 
-    // all checks passed - record tx information to vName. It will be sorted by nTime and writen to nameindexV3 at the end of ConnectBlock
+    // all checks passed - record tx information to vName. It will be sorted by nTime and written to nameindexV3 at the end of ConnectBlock
     nameResult.nTime = tx->nTime;
     nameResult.name = name;
     nameResult.op = nti.op;
@@ -1731,7 +1716,7 @@ bool CheckNameTx(const CTransactionRef& tx, const CBlockIndex* pindexBlock, vect
         return false;
 
     //read names from tx
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(pindexBlock->pprev, Params().GetConsensus()), tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty()) {
         if (pindexBlock->nHeight > RELEASE_HEIGHT)
             LogPrintf("%s: could not decode name tx %s in block %d", __func__, tx->GetHash().GetHex(), pindexBlock->nHeight);
@@ -1765,7 +1750,7 @@ bool CheckNameTx(const CTransactionRef& tx, const CBlockIndex* pindexBlock, vect
 // block would ignore.
 bool CNamecoinHooks::CheckNameTxForMempool(const CTransactionRef& tx)
 {
-    std::vector<NameTxInfo> vnti = DecodeNameTx(IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()), tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty())
         return false;
     const int nHeight = ::ChainActive().Height() + 1;
@@ -1781,12 +1766,12 @@ bool CNamecoinHooks::CheckNameTxForMempool(const CTransactionRef& tx)
 }
 
 
-bool DisconnectNameTx(const CTransactionRef& tx, bool fMultiName)
+bool DisconnectNameTx(const CTransactionRef& tx)
 {
     if (tx->nVersion != NAMECOIN_TX_VERSION)
         return false;
 
-    std::vector<NameTxInfo> vnti = DecodeNameTx(fMultiName, tx, true);
+    std::vector<NameTxInfo> vnti = DecodeNameTx(tx, true);
     if (vnti.empty()) {
         LogPrintf("%s: could not decode name tx, skipping...", __func__);
         return false;
@@ -1905,7 +1890,7 @@ bool CNamecoinHooks::ConnectBlock(CBlockIndex* pindex, const vector<nameCheckRes
     if (vName.empty())
         return true;
 
-    // All of these name ops should succed. If there is an error - nameindexV3 is probably corrupt.
+    // All of these name ops should succeed. If there is an error - nameindexV3 is probably corrupt.
     set<CNameVal> sNameNew;
 
     for (const auto& i : vName) {

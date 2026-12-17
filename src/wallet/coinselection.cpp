@@ -331,7 +331,7 @@ bool OutputGroup::EligibleForSpending(const CoinEligibilityFilter& eligibility_f
 }
 
 // ------------ Emercoin DP-selector
-// Select coins subsed with dynamic programming (exclusive Emercoin feature from olegarch)
+// Select coins subset with dynamic programming (exclusive Emercoin feature from olegarch)
 bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, std::set<CInputCoin>& setCoinsRet, CAmount& nValueRet) {
     // Use (myconf=1, theirconf=3, ChanLen=unlim) filter policy
     const int nConfMine   = 1;
@@ -425,7 +425,7 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
     bool fPrintSel = LogInstance().GetCategoryMask() != BCLog::NONE && gArgs.GetBoolArg("-printselectcoin", false);
 
     // If possible, solve subset sum by dynamic programming
-    // Adeed by olegarch
+    // Added by olegarch
 
     // Maximal DP array size. Default=0.5G (12,800EMC)
     static uint32_t nMaxDP = 0;

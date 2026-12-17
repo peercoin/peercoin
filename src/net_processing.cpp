@@ -42,7 +42,6 @@
 #endif
 
 // From validation.cpp
-extern int GetLastHardCheckpointHeight();
 
 /** Expiration time for orphan transactions in seconds */
 static constexpr int64_t ORPHAN_TX_EXPIRE_TIME = 20 * 60;
@@ -1464,7 +1463,7 @@ void static ProcessGetBlockData(CNode* pfrom, const CChainParams& chainparams, c
         if (a_recent_block && a_recent_block->GetHash() == pindex->GetBlockHash()) {
             pblock = a_recent_block;
         } else if (0 && inv.type == MSG_WITNESS_BLOCK) {
-            // emercoin: We do not use this fast path, sice add to net block extra flags, 4 bytes
+            // emercoin: We do not use this fast path, since add to net block extra flags, 4 bytes
             // Fast-path: in this case it is possible to serve the block directly from disk,
             // as the network format matches the format on disk
             std::vector<uint8_t> block_data;
@@ -1907,6 +1906,17 @@ void static ProcessOrphanTx(CConnman* connman, std::set<uint256>& orphan_work_se
     }
 }
 
+/** emercoin: Emercoin 0.7.x announces the version of its Bitcoin Core base
+ * under the name Satoshi ("/Satoshi:0.14.2/"); 0.8.x announces its own
+ * version ("/Emercoin:0.8.6/"). Early 0.8 builds announced "/Satoshi:0.19.x/",
+ * so only Bitcoin bases older than 0.19 mean 0.7.x. Its stakers mint
+ * version 8 blocks; dropping them makes their owners upgrade. */
+static bool IsEmercoin07SubVer(const std::string& subver)
+{
+    int major, minor;
+    return sscanf(subver.c_str(), "/Satoshi:%d.%d", &major, &minor) == 2 && major == 0 && minor < 19;
+}
+
 bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStream& vRecv, int64_t nTimeReceived, const CChainParams& chainparams, CConnman* connman, const std::atomic<bool>& interruptMsgProc, bool enable_bip61)
 {
     LogPrint(BCLog::NET, "received: %s (%u bytes) peer=%d\n", SanitizeString(strCommand), vRecv.size(), pfrom->GetId());
@@ -2024,6 +2034,11 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
         }
         if (!vRecv.empty())
             vRecv >> fRelay;
+        if (IsEmercoin07SubVer(cleanSubVer)) {
+            LogPrint(BCLog::NET, "peer=%d runs Emercoin 0.7.x (%s); disconnecting\n", pfrom->GetId(), cleanSubVer);
+            pfrom->fDisconnect = true;
+            return false;
+        }
         // Disconnect if we connected to ourself
         if (pfrom->fInbound && !connman->CheckIncomingNonce(nNonce))
         {
@@ -2633,7 +2648,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
 
         if (!AlreadyHave(inv) &&
             AcceptToMemoryPool(mempool, state, ptx, &fMissingInputs, false /* bypass_limits */, 0 /* nAbsurdFee */)) {
-            // emercoin: raise temerature for this peer
+            // emercoin: raise temperature for this peer
             pfrom->temperature  += (int32_t)::GetVirtualTransactionSize(*ptx);
             mempool.check(&::ChainstateActive().CoinsTip());
             RelayTransaction(tx.GetHash(), *connman);
@@ -3104,7 +3119,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
         cas_barrier();
         const uint256 hash2(pblock2->GetHash());
 
-        // Peer 0.8.0 proivdes incorrectly serialized block, or another peer malfunction
+        // Peer 0.8.0 provides incorrectly serialized block, or another peer malfunction
         if(pblock2->vtx.empty()) {
             char buf[256];
             sprintf(buf, "Unable unserialize block %s peer=%ld, dropped\n", hash2.ToString().c_str(), pfrom->GetId());
@@ -3114,7 +3129,7 @@ bool static ProcessMessage(CNode* pfrom, const std::string& strCommand, CDataStr
             Misbehaving(pfrom->GetId(), 100, buf);
             mapBlockSource.erase(hash2);
             MarkBlockAsReceived(hash2); // Clear InFlight status
-            return error(buf); // Stop processing right not, maybe next time will be more lucky
+            return error(buf); // Stop processing right now, maybe next time will be more lucky
         }
 
         int64_t nTimeNow = GetSystemTimeInSeconds();
@@ -3861,6 +3876,14 @@ bool PeerLogicValidation::SendMessages(CNode* pto)
         if (!lockMain)
             return true;
 
+        // emercoin: once V10 is active, older peers follow rules the chain no
+        // longer has: they reject our blocks and we reject theirs.
+        if (pto->nVersion < V10_PROTO_VERSION && IsV10Enabled(::ChainActive().Tip(), consensusParams)) {
+            LogPrint(BCLog::NET, "peer=%d using version %i, older than V10; disconnecting\n", pto->GetId(), pto->nVersion);
+            pto->fDisconnect = true;
+            return true;
+        }
+
         if (SendRejectsAndCheckIfBanned(pto, m_enable_bip61)) return true;
         CNodeState &state = *State(pto->GetId());
 
@@ -4269,17 +4292,9 @@ bool PeerLogicValidation::SendMessages(CNode* pto)
             NodeId staller = -1;
             uint32_t nFetchFlags = GetFetchFlags(pto);
             NodeId pto_id = pto->GetId();
-          //   int LastHardCheckpointHeight = GetLastHardCheckpointHeight();
             FindNextBlocksToDownload(pto_id, room_allowed - state.nBlocksInFlight, vToDownload, staller, consensusParams);
             for (const CBlockIndex *pindex : vToDownload) {
-                uint32_t curFetchFlags = nFetchFlags;
-           // emercoin: frozen development dropWitness
-           // This development frozed because of dif stake modifier in stripped blocks
-           // Do not request witness if block below last Hard checkpoint
-           // Anyway, checking is skipped
-           //     if(0 && pindex->nHeight < LastHardCheckpointHeight)
-           //         curFetchFlags &= ~MSG_WITNESS_FLAG;
-                vGetData.push_back(CInv(MSG_BLOCK | curFetchFlags, pindex->GetBlockHash()));
+                vGetData.push_back(CInv(MSG_BLOCK | nFetchFlags, pindex->GetBlockHash()));
                 MarkBlockAsInFlight(pto_id, pindex->GetBlockHash(), pindex);
                 LogPrint(BCLog::NET, "Requesting block %s (%d) peer=%d\n", pindex->GetBlockHash().ToString(),
                     pindex->nHeight, pto_id);

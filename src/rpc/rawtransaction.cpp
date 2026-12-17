@@ -108,7 +108,7 @@ static UniValue getrawtransaction(const JSONRPCRequest& request)
                 "If verbose is 'false' or omitted, returns a string that is serialized, hex-encoded data for 'txid'.\n",
                 {
                     {"txid", RPCArg::Type::STR_HEX, RPCArg::Optional::NO, "The transaction id"},
-                    //emcTODOne - make sure that this parameters accepts both number and bool values, for bitcoin backward compatability: works OK
+                    //emcTODOne - make sure that this parameters accepts both number and bool values, for bitcoin backward compatibility: works OK
                     {"verbose", RPCArg::Type::NUM, /* default */ "false", "If 0, return a string, if 1 return a json object, if 2 return a json object with name information (if this is name tx)"},
                     {"blockhash", RPCArg::Type::STR_HEX, RPCArg::Optional::OMITTED_NAMED_ARG, "The block in which to look for the transaction"},
                 },
@@ -229,8 +229,6 @@ static UniValue getrawtransaction(const JSONRPCRequest& request)
 
     UniValue result(UniValue::VOBJ);
     if (blockindex) result.pushKV("in_active_chain", in_active_chain);
-    // LOCK(cs_main); // need for IsV8Enabled
-    // TxToJSON(*tx, hash_block, result, nVerbose == 2, IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()));
     TxToJSON(*tx, hash_block, result, nVerbose == 2);
     return result;
 }
@@ -1794,7 +1792,7 @@ static std::map<arith_uint256, RandpayKeydata> RandpayKeysMempool GUARDED_BY(cs_
 
 // Called from init.cpp at shutdown
 // It is need cor correct destroy CKey within RandpayKeydata
-// Otherwise, at system descructor, it crasehes, because SIGV
+// Otherwise, at system destructor, it crashes, because SIGV
 void shutdown_randpay() {
     LOCK(cs_RandpayKeysMempool);
     RandpayKeysMempool.clear();
@@ -1921,9 +1919,6 @@ UniValue randpay_mktx(const JSONRPCRequest& request)
         tx = MakeTransactionRef(std::move(tmpTx));
     }
 
-    if(!IsV8Enabled(::ChainActive().Tip(), Params().GetConsensus()))
-            flags |= 2; // Temporary, for prevent hardfork = always PKHash(rand_addr)
-
     // Out script type: 2=p2pkh 0=witness
     CScript rp_out_script = (flags & 2)? GetScriptForDestination(PKHash(rand_addr)) : GetScriptForDestination(WitnessV0KeyHash(rand_addr));
     std::vector<CRecipient> vecSend;
@@ -1937,7 +1932,7 @@ UniValue randpay_mktx(const JSONRPCRequest& request)
         LOCK2(cs_main, pwallet->cs_wallet);
         auto locked_chain = pwallet->chain().lock();
         // (flags & 4): 0=sign, 4=not-sign TX
-        if (!pwallet->CreateTransaction(0, false /*multiname*/, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control, !(flags & 4)) ) {
+        if (!pwallet->CreateTransaction(0, *locked_chain, vecSend, tx, nFeeRequired, nChangePosRet, strError, coin_control, !(flags & 4)) ) {
             if (nAmount + nFeeRequired > curBalance)
                 strError = strprintf("Error: This transaction requires a transaction fee of at least %s", FormatMoney(nFeeRequired));
             throw JSONRPCError(RPC_WALLET_ERROR, strError);
@@ -2000,7 +1995,7 @@ UniValue randpay_accept(const JSONRPCRequest& request)
     bool fMissingInputs;
     CAmount nMaxRawTxFee = 0;
     // note: (test_accept == true) it will do all checks but it will not accept tx to the pool at the end
-    // Also, with chain of calls, the CheckInputs() chreck Randpay after all other checks, and returns REJECT_RANDPAY code
+    // Also, with chain of calls, the CheckInputs() check Randpay after all other checks, and returns REJECT_RANDPAY code
     // only if all other pre-checks completed successfully, and "problem" in Randpay only.
     bool fPass = AcceptToMemoryPool(mempool, state, tx, &fMissingInputs, false /* bypass limits */ , nMaxRawTxFee, true /* test_accept */);
 
@@ -2027,7 +2022,7 @@ UniValue randpay_accept(const JSONRPCRequest& request)
     // - This is pre-signed RP TX from lightweight client (payee).
     // In both cases, do not need sign RP IN, and just broadcast this TX
 
-    // Try to lookup in RandpayKeysMempool aproproate RandpayKeydata entry
+    // Try to lookup in RandpayKeysMempool appropriate RandpayKeydata entry
     bool fWon  = false;
     bool fSend = false;
     uint32_t nRisk = 0;
@@ -2102,12 +2097,12 @@ UniValue randpay_accept(const JSONRPCRequest& request)
                         throw JSONRPCError(RPC_WALLET_ERROR, strprintf("Failed to verify randpay script: %s", ScriptErrorString(serror)));
                 }
                 fWon = true;
-                // and malicious payers will avoid paying to thid address
+                // and malicious payers will avoid paying to this address
             } // payer guess the winning address
             // We anyway cannot reuse this challenge (payment range), because of possible payers collusion
             RandpayKeysMempool.erase(payaddr_ceil_it); // Remove the challenge, to avoid possible re-accept same TX
         } else {
-            // We did not found any apropriate challenge (address range) for vout[0].
+            // We did not found any appropriate challenge (address range) for vout[0].
             // Thus, we assume - this is pre-signed TX from lightweight client, we must to just submit it.
             // This is analogous to "risk=0" from previous design.
             if (rpn < 0) {

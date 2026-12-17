@@ -54,7 +54,7 @@ WITNESS_COMMITMENT_HEADER = b"\xaa\x21\xa9\xed"
 # emercoin: block version 9 with the emercoin chain ID, as the node mines it. Regtest rejects
 # versions below 7 (segwit is active from genesis).
 AUXPOW_CHAIN_ID = 666
-BLOCK_VERSION = 9 | (AUXPOW_CHAIN_ID << 16)
+BLOCK_VERSION = 10 | (AUXPOW_CHAIN_ID << 16)
 
 # emercoin: min amount of a non-empty output (MIN_TXOUT_AMOUNT), also enforced on coinbase
 MIN_TXOUT_AMOUNT = 100

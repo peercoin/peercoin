@@ -403,7 +403,7 @@ void ManageNamesPage::on_submitNameButton_clicked()
             ui->registerName->setText("");
             ui->registerValue->setEnabled(true);
             ui->registerValue->setPlainText("");
-            ui->submitNameButton->setDefault(true); // EvgenijM86: is this realy needed here?
+            ui->submitNameButton->setDefault(true); // EvgenijM86: is this really needed here?
 
             int newRowIndex;
             // FIXME: CT_NEW may have been sent from nameNew (via transaction).

@@ -65,7 +65,7 @@ void InfoCardsWidget::enableButtons() {
 	_btnOpenFolder->setEnabled(selected);
 }
 QString InfoCardsWidget::randName() {
-	//rand key chosed to be 64-bit so EmerSSL can optimize hashes processing etc;
+	//rand key chosen to be 64-bit so EmerSSL can optimize hashes processing etc;
 	//also in plain C 64bit integers are much easier to manipulate than strings, son int64 are used;
 	//we can't use std::random_device because it's deterministic on MinGW https://sourceforge.net/p/mingw-w64/bugs/338/
 	QByteArray uid = QUuid::createUuid().toByteArray();

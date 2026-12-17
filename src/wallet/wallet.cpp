@@ -1545,7 +1545,7 @@ bool CWallet::IsChange(const CScript& script) const
     if (::IsMine(fName, *this, script))
     {
         if (fName)
-            return false;   // names are technicaly change, but they are much more than that, so we do not want to group them with change.
+            return false;   // names are technically change, but they are much more than that, so we do not want to group them with change.
 
         CTxDestination address;
         if (!ExtractDestination(script, address))
@@ -1902,7 +1902,7 @@ int64_t CalculateMaximumSignedTxSize(const CTransaction &tx, const CWallet *wall
     int randpay_addition = 0;
     for (const CTxIn& input : tx.vin) {
         if(input.prevout.hash == randpaytx) {
-            // We unable to sing randpaytx here.
+            // We unable to sign randpaytx here.
             // Thus, as a temp solution, used estimate for P2PKH/P2WPKH from
             // https://medium.com/coinmonks/on-bitcoin-transaction-sizes-97e31bc9d816
             randpay_addition += 132; // Max total size, including lock-script for safety.
@@ -1957,7 +1957,7 @@ void CWalletTx::GetAmounts(std::list<COutputEntry>& listReceived,
         nFee = nDebit - nValueOut;
     }
 
-    // treat coinstake as a single "recieve" entry
+    // treat coinstake as a single "receive" entry
     if (IsCoinStake())
     {
         for (unsigned int i = 0; i < tx->vout.size(); ++i)
@@ -2518,7 +2518,7 @@ CAmount CWallet::GetAvailableBalance(const CCoinControl* coinControl) const
     return balance;
 }
 
-// Guardes by cs_wallet from current wallet
+// Guarded by cs_wallet from current wallet
 uint256HashMap<time_t> g_RandPayLockUTXO;
 
 void CWallet::AvailableCoins(interfaces::Chain::Lock& locked_chain, std::vector<COutput>& vCoins, bool fOnlySafe, const CCoinControl* coinControl, const CAmount& nMinimumAmount, const CAmount& nMaximumAmount, const CAmount& nMinimumSumAmount, const uint64_t nMaximumCount, const uint32_t nSpendTime) const
@@ -3013,7 +3013,7 @@ OutputType CWallet::TransactionChangeType(OutputType change_type, const std::vec
     return m_default_address_type;
 }
 
-bool CWallet::CreateTransaction(const CAmount& nFeeInput, bool fMultiName,
+bool CWallet::CreateTransaction(const CAmount& nFeeInput,
         interfaces::Chain::Lock& locked_chain, const std::vector<CRecipient>& vecSend, CTransactionRef& tx, CAmount& nFeeRet,
         int& nChangePosInOut, std::string& strFailReason, const CCoinControl& coin_control, bool sign)
 {
@@ -3390,7 +3390,7 @@ bool CWallet::CreateTransaction(const CAmount& nFeeInput, bool fMultiName,
 bool CWallet::CreateTransaction(interfaces::Chain::Lock& locked_chain, const std::vector<CRecipient>& vecSend, CTransactionRef& tx, CAmount& nFeeRet,
                          int& nChangePosInOut, std::string& strFailReason, const CCoinControl& coin_control, bool sign)
 {
-    return CreateTransaction(0, false, locked_chain, vecSend, tx, nFeeRet, nChangePosInOut, strFailReason, coin_control, sign);
+    return CreateTransaction(0, locked_chain, vecSend, tx, nFeeRet, nChangePosInOut, strFailReason, coin_control, sign);
 }
 
 /**
@@ -5117,8 +5117,8 @@ bool DecodeNameOutput(const CTransactionRef& tx, const uint32_t nOut, NameTxInfo
 }
 
 // read name tx and extract: name, value and rentalDays
-// optionaly it can extract destination address and check if tx is mine (note: it does not check if address is valid)
-std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx, bool fExtractAddress /* = false */, CWallet* pwallet /* = nullptr */)
+// optionally it can extract destination address and check if tx is mine (note: it does not check if address is valid)
+std::vector<NameTxInfo> DecodeNameTx(const CTransactionRef& tx, bool fExtractAddress /* = false */, CWallet* pwallet /* = nullptr */)
 {
     std::vector<NameTxInfo> result;
     if (tx->nVersion != NAMECOIN_TX_VERSION)
@@ -5126,18 +5126,11 @@ std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx,
 
     result.reserve(tx->vout.size());
 
-    bool found = false;
     for (unsigned int i = 0; i < tx->vout.size(); i++) {
         const CTxOut& out = tx->vout[i];
         NameTxInfo nti;
         CScript::const_iterator pc = out.scriptPubKey.begin();
         if (DecodeNameScript(out.scriptPubKey, nti, pc)) {
-            // If more than one name op, fail
-            if (found && !fMultiName) {
-                result.clear();
-                return result;
-            }
-
             nti.nOut = i;
 
             if (fExtractAddress) {
@@ -5152,7 +5145,6 @@ std::vector<NameTxInfo> DecodeNameTx(bool fMultiName, const CTransactionRef& tx,
                 if (pwallet)
                     nti.fIsMine = IsMine(*pwallet, address) == ISMINE_SPENDABLE;
             }
-            found = true;
             nti.err_msg = "";
             result.push_back(nti);
         }

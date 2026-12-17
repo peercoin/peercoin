@@ -146,7 +146,7 @@ CScript COINBASE_FLAGS;
 
 // emercoin stuff
 bool fAlerts = DEFAULT_ALERTS;
-CHooks* hooks = InitHook(); //this adds namecoin hooks which allow splicing of code inside standart emercoin functions.
+CHooks* hooks = InitHook(); //this adds namecoin hooks which allow splicing of code inside standard emercoin functions.
 std::map<uint256, recentPoSHeadersValue> recentPoSHeaders;
 uint256 vStakeSeen[1024];
 bool fNameAddressIndex = false;
@@ -203,7 +203,7 @@ std::unique_ptr<CBlockTreeDB> pblocktree;
 static void FindFilesToPruneManual(std::set<int>& setFilesToPrune, int nManualPruneHeight);
 static void FindFilesToPrune(std::set<int>& setFilesToPrune, uint64_t nPruneAfterHeight);
 // emercoin:
-// If fRandPayLast is passed it will do a seperate check for randpay at last step and it if failed it will use REJECT_RANDPAY code.
+// If fRandPayLast is passed it will do a separate check for randpay at last step and it if failed it will use REJECT_RANDPAY code.
 // This is used to understand why tx failed - because randpay check or because of other reasons.
 // UPD: fRandPayLast performed ALWAYS, flag deleted
 bool CheckInputs(const CTransaction& tx, CValidationState &state, const CCoinsViewCache &inputs, unsigned int flags, bool cacheSigStore, bool cacheFullScriptStore, PrecomputedTransactionData& txdata, std::vector<CScriptCheck> *pvChecks = nullptr);
@@ -1169,7 +1169,7 @@ bool CChainState::IsInitialBlockDownload() const
 #if 1
     int64_t nextChecktime = m_NextCheckTime.load(std::memory_order_relaxed);
     if(nextChecktime == 0)
-        return false; // Alredy downloaded - always false
+        return false; // Already downloaded - always false
     const int     nBlocksPerSec = 600000 / (5 * 60); // Optimistic assume, 5min for 600K chain
     const int64_t nUsecInSec    = 1000000LL;
     int64_t now = GetTimeMicros();
@@ -1666,7 +1666,7 @@ int ApplyTxInUndo(Coin&& undo, CCoinsViewCache& view, const COutPoint& out)
             // Tried undo.nTime, got the error on TX=0d049e122d0adf4d993b9a5e5a0f2ebaebf74d016416d3dc8db19d2ae508b743
             // bad-txns-spent-too-early
             // Checked TX times - they are OK. Thus, seems like this undo generates error
-            // Seems like input TX time is assinged to output time of THIS TX, and failed condition (this_time > prev_time).
+            // Seems like input TX time is assigned to output time of THIS TX, and failed condition (this_time > prev_time).
             // But this is strange, because of out -- is out of prev-utxo, must be earlier than this one. Need to debug.
             // Maybe view.AccessCoin returns cache info with wrong nTime
             // Or maybe, nTime is nTimeIn (appearing time), and can be disordered vs ThisTX generation time
@@ -1750,7 +1750,7 @@ DisconnectResult CChainState::DisconnectBlock(const CBlock& block, const CBlockI
     // emercoin: undo name transactions in reverse order
     if (fWriteNames)
         for (int i = block.vtx.size() - 1; i >= 0; i--)
-            DisconnectNameTx(block.vtx[i], IsV8Enabled(pindex->pprev, Params().GetConsensus()));
+            DisconnectNameTx(block.vtx[i]);
 
     // move best block pointer to prevout block
     view.SetBestBlock(pindex->pprev->GetBlockHash());
@@ -1870,14 +1870,6 @@ static int64_t nBlocksTotal = 0;
 // these checks can only be done when all previous block have been added.
 bool ppcoinContextualBlockChecks(const CBlock& block, CValidationState& state, CBlockIndex* pindex, bool fJustCheck)
 {
-#if 0
-    // emercoin: frozen development dropWitness
-    // Trying to deliver blocks under last hard checkpoints without wttness.
-    // See problems with stake modifier, stopped debugging
-    if(pindex->nHeight == 317097) {
-        LogPrintf("DBG\n");
-    }
-#endif
     uint256 hashProofOfStake = uint256();
     if (block.IsProofOfStake()) {
         // ppcoin: verify hash target and signature of coinstake tx
@@ -1994,7 +1986,7 @@ bool CChainState::ConnectBlock(const CBlock& block, CValidationState& state, CBl
 
     nBlocksTotal++;
 
-    // We disable signature/scipt checks for a blocks with height lower than last
+    // We disable signature/script checks for a blocks with height lower than last
     // hard checkpoint. If current block will be invalid, then entire descendant chain for
     // this block will have other hashes, and download for this branch will be blocked by
     // a next hard checkpoint.
@@ -3557,7 +3549,8 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, bool fProofOfS
        (block.GetBlockVersion() < 3 && nHeight >= consensusParams.BIP66Height) ||
        (block.GetBlockVersion() < 4 && nHeight >= consensusParams.BIP65Height) ||
        (block.GetBlockVersion() < 5 && nHeight >= consensusParams.MMHeight) ||
-       (block.GetBlockVersion() < 7 && nHeight >= consensusParams.SegwitHeight))
+       (block.GetBlockVersion() < 7 && nHeight >= consensusParams.SegwitHeight) ||
+       (block.GetBlockVersion() < 10 && IsV10Enabled(pindexPrev, consensusParams)))
             return state.Invalid(ValidationInvalidReason::BLOCK_INVALID_HEADER, false, REJECT_OBSOLETE, strprintf("bad-version(0x%08x)", block.nVersion),
                                  strprintf("rejected nVersion=0x%08x block", block.nVersion));
 
@@ -3622,25 +3615,21 @@ static bool ContextualCheckBlock(const CBlock& block, CValidationState& state, c
     if (nHeight >= consensusParams.SegwitHeight) {
         int commitpos = GetWitnessCommitmentIndex(block);
         if (commitpos != -1) {
-            // emercoin: frozen development dropWitness
-            if(1 || nHeight >= GetLastHardCheckpointHeight()) {
-                // Perform SegWith check only at or after last Hard checkpoint
-                bool malleated = false;
-                uint256 hashWitness = BlockWitnessMerkleRoot(block, &malleated);
-                // The malleation check is ignored; as the transaction tree itself
-                // already does not permit it, it is impossible to trigger in the
-                // witness tree.
-                if (block.vtx[0]->vin[0].scriptWitness.stack.size() != 1 || block.vtx[0]->vin[0].scriptWitness.stack[0].size() != 32) {
-                    return state.Invalid(ValidationInvalidReason::BLOCK_MUTATED, false, REJECT_INVALID, "bad-witness-nonce-size", strprintf("%s : invalid witness reserved value size", __func__));
-                }
-                CHash256().Write(hashWitness.begin(), 32).Write(&block.vtx[0]->vin[0].scriptWitness.stack[0][0], 32).Finalize(hashWitness.begin());
-                if (memcmp(hashWitness.begin(), &block.vtx[0]->vout[commitpos].scriptPubKey[6], 32)) {
-                    return state.Invalid(ValidationInvalidReason::BLOCK_MUTATED, false, REJECT_INVALID, "bad-witness-merkle-match", strprintf("%s : witness merkle commitment mismatch", __func__));
-                }
+            bool malleated = false;
+            uint256 hashWitness = BlockWitnessMerkleRoot(block, &malleated);
+            // The malleation check is ignored; as the transaction tree itself
+            // already does not permit it, it is impossible to trigger in the
+            // witness tree.
+            if (block.vtx[0]->vin[0].scriptWitness.stack.size() != 1 || block.vtx[0]->vin[0].scriptWitness.stack[0].size() != 32) {
+                return state.Invalid(ValidationInvalidReason::BLOCK_MUTATED, false, REJECT_INVALID, "bad-witness-nonce-size", strprintf("%s : invalid witness reserved value size", __func__));
+            }
+            CHash256().Write(hashWitness.begin(), 32).Write(&block.vtx[0]->vin[0].scriptWitness.stack[0][0], 32).Finalize(hashWitness.begin());
+            if (memcmp(hashWitness.begin(), &block.vtx[0]->vout[commitpos].scriptPubKey[6], 32)) {
+                return state.Invalid(ValidationInvalidReason::BLOCK_MUTATED, false, REJECT_INVALID, "bad-witness-merkle-match", strprintf("%s : witness merkle commitment mismatch", __func__));
             }
             fHaveWitness = true;
-        } // if (commitpos != -1)
-    } // if (nHeight >= consensusParams.SegwitHeight)
+        }
+    }
 
     // ppcoin: coinbase output should be empty if proof-of-stake block
     //         unless it is segwit block with valid WC output - in this case we allow one additional output
@@ -3695,7 +3684,7 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, bool fProofOfSta
             return true;
         }
 
-        if (!CheckBlockHeader(block, state, chainparams.GetConsensus(), !fProofOfStake))  // this should exectute only for PoW blocks
+        if (!CheckBlockHeader(block, state, chainparams.GetConsensus(), !fProofOfStake))  // this should execute only for PoW blocks
             return error("%s: Consensus::CheckBlockHeader: %s, %s", __func__, hash.ToString(), FormatStateMessage(state));
 
         // Get prev block index
@@ -5510,13 +5499,20 @@ bool CheckMinTxOut(const CBlock& block, bool fV7Enabled)
     return true;
 }
 
-bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params)
+bool IsV10Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params)
 {
     AssertLockHeld(cs_main);
-    if (pindexPrev->nHeight < params.SegwitHeight)
+    if (pindexPrev == nullptr || pindexPrev->nHeight < params.V10CheckHeight)
         return false;
-    return IsSuperMajority(9, pindexPrev, params.nRejectBlockOutdatedMajority, params);
-    // orig test return IsSuperMajority(8, pindexPrev, params.nRejectBlockOutdatedMajority, params);
+    // IsSuperMajority() walks back 1000 blocks, and the minter asks about the
+    // same tip for every coin and second it tries: remember the last answer.
+    static uint256 hashCached;
+    static bool fCached = false;
+    if (pindexPrev->GetBlockHash() != hashCached) {
+        fCached = IsSuperMajority(10, pindexPrev, params.nRejectBlockOutdatedMajority, params);
+        hashCached = pindexPrev->GetBlockHash();
+    }
+    return fCached;
 }
 
 /** Comparison function for sorting the getchaintips heads.  */
@@ -5563,7 +5559,7 @@ void CleanMapBlockIndex() {
     for (auto& it : vit) {
         if ((*it).second.pindex->pprev == nullptr) {
             BlockMap::iterator mi = g_blockman.m_block_index.find((*it).first);
-            assert(mi != g_blockman.m_block_index.end());  // it should exist because no other function deletes specific elemets
+            assert(mi != g_blockman.m_block_index.end());  // it should exist because no other function deletes specific elements
             delete (*mi).second;
             g_blockman.m_block_index.erase(mi);
 
@@ -5585,7 +5581,7 @@ unsigned int CDataStream::DBGcrc() {
 //------- PoS scam protection code, based on TokenBucket algorithm ---------
 // Time of last historical header
 static uint32_t s_LastHistHeaderTime = ~0U;
-// Token buckets to control peers activity and detect PoS scamers
+// Token buckets to control peers activity and detect PoS scammers
 std::map<CNetAddr, TokBucketPoS> mapTokBucketPoS GUARDED_BY(cs_main);
 
 static const float    bucket_limit = 1000; // Usually +1.6 token per header

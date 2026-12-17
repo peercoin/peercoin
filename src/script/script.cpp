@@ -401,7 +401,7 @@ bool DecodeNameScript(const CScript& script, NameTxInfo& ret, CScript::const_ite
     // or
     // name_delete << OP_DROP << name << OP_DROP << paytoscripthash
 
-    // NOTE: script structure is strict - it must not contain anything else in the midle of it to be a valid name script. It can, however, contain anything else after the correct structure have been read.
+    // NOTE: script structure is strict - it must not contain anything else in the middle of it to be a valid name script. It can, however, contain anything else after the correct structure have been read.
 
     // read op
     ret.err_msg = "failed to read op";
@@ -493,7 +493,7 @@ bool DecodeNameScript(const CScript& script, NameTxInfo& ret, CScript::const_ite
         return false;
 
 
-    ret.err_msg = "";     //sucess! we have read name script structure without errors!
+    ret.err_msg = "";     //success! we have read name script structure without errors!
     if (!checkNameValues(ret))
         return false;
 

@@ -35,6 +35,9 @@ struct Params {
     int SegwitHeight;
     /** Block height at which merged mining becomes active */
     int MMHeight;
+    /** emercoin: no block of version 10 exists below this height (the
+     * 0.8.8 release), so IsV10Enabled() does not count versions there. */
+    int V10CheckHeight;
     /**
      * Minimum blocks including miner confirmation of the total of 2016 blocks in a retargeting period,
      * (nPowTargetTimespan / nPowTargetSpacing) which is also used for BIP9 deployments.

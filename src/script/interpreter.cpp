@@ -1483,7 +1483,7 @@ bool VerifyScript(const CScript& scriptSig, const CScript& scriptPubKey, int nVe
 
     set_error(serror, SCRIPT_ERR_UNKNOWN_ERROR);
 
-    // emercoin: for backward compatability namecoin script should not be checked for minimaldata
+    // emercoin: for backward compatibility namecoin script should not be checked for minimaldata
     if (nVersion == NAMECOIN_TX_VERSION)
         flags &= ~SCRIPT_VERIFY_MINIMALDATA;
 

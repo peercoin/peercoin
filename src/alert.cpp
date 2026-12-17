@@ -241,7 +241,7 @@ bool CAlert::ProcessAlert(const std::vector<unsigned char>& alertKey)
             else {
                 // Alert map too load, reached 1000 entries!
                 // Seems like alert key is compromised, and evil try to exhaust memory on peers
-                // by generating lot of differrent alert messages.
+                // by generating lot of different alert messages.
                 // In this case, we create synthetic alert for LOCAL USING ONLY.
                 // We will add it into mapAlerts, but do not broadcast to a peers.
                 // With such high priority, the wallet go to save mode.

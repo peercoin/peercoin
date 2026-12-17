@@ -132,7 +132,7 @@ public:
       m_tail    = rehashed.m_tail;
       m_randseed = rehashed.m_randseed;
       rehashed.m_data = p; // release current buffer
-    } // reahsh
+    } // rehash
 
     // emercoin: a key already present is updated in place, not added a second time
     Data *p = Search(key);

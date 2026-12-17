@@ -422,7 +422,17 @@ static bool CheckStakeKernelHash(unsigned int nBits, CBlockIndex* pindexPrev, co
         ss << nBits;
     }
 
-    ss << nTimeBlockFrom << nTxPrevOffset << txPrev->nTime << prevout.n << nTimeTx;
+    // V10: hash the height of blockFrom and the id of txPrev in place of the
+    // offset of txPrev in blockFrom. The offset counts the witness of the txs
+    // before txPrev, so it changes in a block stored without witness; the
+    // height and the txid do not depend on witness.
+    if (IsV10Enabled(pindexPrev, params)) {
+        const CBlockIndex* pindexFrom = LookupBlockIndex(blockFrom.GetHash());
+        if (!pindexFrom)
+            return error("%s: block not indexed", __func__);
+        ss << nTimeBlockFrom << pindexFrom->nHeight << txPrev->GetHash() << txPrev->nTime << prevout.n << nTimeTx;
+    } else
+        ss << nTimeBlockFrom << nTxPrevOffset << txPrev->nTime << prevout.n << nTimeTx;
 
     if (nTimeTx >= 1489782503 && !IsProtocolV05(nTimeTx)) // block 219831, until 06/18/2019
         ss << pindexPrev->GetBlockHash();
@@ -551,7 +561,7 @@ CAmount GetQuantProtection() {
     while(*quantprotection_str && *quantprotection_str <= ' ')
         quantprotection_str++;
     if(*quantprotection_str == '-') {
-        neg_quantprotection = true; // wil be used as fixed value
+        neg_quantprotection = true; // will be used as fixed value
         quantprotection_str++;
     }
     if (!ParseMoney(quantprotection_str, nQuantProtection) || !MoneyRange(nQuantProtection))
@@ -799,7 +809,7 @@ bool CreateCoinStake(CWallet* pwallet, unsigned int nBits, int64_t nSearchInterv
     // - practically, it almost never happening
     // - dust is useful in DP TX optimizer
     // - after unpack p2sh/p2wsh scriptPubKeyKernel is changed, need control it
-    // ATTN - adrer reorg for quant protection, need update this code, if decide return bacl collect inputs
+    // ATTN - after reorg for quant protection, need update this code, if decide return back collect inputs
     for (const auto& pcoin : setCoins)
     {
         // Attempt to add more inputs
@@ -872,7 +882,7 @@ bool CreateCoinStake(CWallet* pwallet, unsigned int nBits, int64_t nSearchInterv
         }
 
         if(nActualCredit > 0) {
-            // Still exists some undisribuded balance
+            // Still exists some undistributed balance
             if(nSplitPos == 0                       // Split is disabled by config
                     || vout1_p2pk == nReward        // nSplitPos < 0 and all reward fit into p2pk
                     || vout1_p2pk > nCredit / 4     // Quart of the credit is already spent within QuantProtection

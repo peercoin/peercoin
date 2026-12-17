@@ -182,7 +182,7 @@ enum
     SER_GETHASH         = (1 << 2),
 
     // modifiers
-    SER_POSMARKER       = (1 << 18),  // emercoin: for sending block headers with PoS marker, to allow headers-first syncronization
+    SER_POSMARKER       = (1 << 18),  // emercoin: for sending block headers with PoS marker, to allow headers-first synchronization
     SER_BTC_TX          = (1 << 19),  // emercoin: for merged mining, to read tx without nTime.
 };
 

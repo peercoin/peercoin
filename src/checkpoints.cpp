@@ -31,7 +31,7 @@ namespace Checkpoints {
             hash == cpit->second :
             LookupBlockIndex(cpit->second) == nullptr;
             // Last condition, for reject branches from already accepted and
-            // confiremd by checkpoints trusted chain
+            // confirmed by checkpoints trusted chain
     }
 } // namespace Checkpoints
 
@@ -57,7 +57,7 @@ bool ValidateSyncCheckpoint(uint256 hashCheckpoint)
     if (!pindexCheckpointRecv)
         return error("ValidateSyncCheckpoint: block index missing for received sync-checkpoint %s", hashCheckpoint.ToString());
 
-    // emercoin: ignore checkpoint that are bellow last hard checkpoint
+    // emercoin: ignore checkpoint that are below last hard checkpoint
     static int nLastHardCheckpointHeight = 0;
     if (nLastHardCheckpointHeight == 0)
         nLastHardCheckpointHeight = Params().Checkpoints().mapCheckpoints.rbegin()->first;

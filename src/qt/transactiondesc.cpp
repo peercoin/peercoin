@@ -330,7 +330,7 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
     // Debug view
     //
     //if (node.getLogCategories() != BCLog::NONE)
-    // emercoin: enable debug view print even when not debuging
+    // emercoin: enable debug view print even when not debugging
     if (true)
     {
         strHTML += "<hr><br>" + tr("Debug information") + "<br><br>";

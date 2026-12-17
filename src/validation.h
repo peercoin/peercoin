@@ -819,7 +819,11 @@ bool CheckBlockSignature(const CBlock& block, bool fV7Enabled);
 // emercoin: check that tx output is not below MIN_TX_AMOUNT
 bool CheckMinTxOut(const CTransactionRef& tx);
 bool CheckMinTxOut(const CBlock& block, bool fV7Enabled);
-bool IsV8Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params);
+/** emercoin: V10 rules (block version 10, see CheckStakeKernelHash()) apply to
+ * the block after pindexPrev. They activate once block version 10 has the
+ * supermajority; from then on older versions are rejected, so the
+ * supermajority holds and the activation cannot be undone. */
+bool IsV10Enabled(const CBlockIndex* pindexPrev, const Consensus::Params& params) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
 
 void CleanMapBlockIndex();
 
@@ -829,7 +833,7 @@ struct TokBucketPoS {
     float     _bucket;           // bucket value
     uint32_t  _time_last_header; // Time of last header from this IP/peer
     uint32_t  _time_presented;   // Local time, when last header presented
-    int16_t   _flags;            // 1=inbound 2=outbiund 4=headers_requested
+    int16_t   _flags;            // 1=outbound 2=inbound 4=headers_requested
 
     TokBucketPoS();
     void SetIO(bool fInbound);

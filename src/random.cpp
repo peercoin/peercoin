@@ -521,8 +521,8 @@ static void SeedTimestamp(CSHA512& hasher) noexcept
 }
 
 /*-----------------------------------------------------------------------------*/
-// Cryptographic-secure PRNG, based on RC4 algotithm, and improved by Oleg Khovayko
-// Contais additinal functional: lock-free adding physical randomness (entropy)
+// Cryptographic-secure PRNG, based on RC4 algorithm, and improved by Oleg Khovayko
+// Contains additional functional: lock-free adding physical randomness (entropy)
 // into PRNG state.
 
 typedef struct {
@@ -680,8 +680,8 @@ static void ProcRand(unsigned char* out, int num, RNGLevel level)
 }
 
 /*-----------------------------------------------------------------------------*/
-// Preudo-Random Numbers generator
-// Based on [rc4ok_ctx], generates sequence of pdeudo-random bytes length[n],
+// Pseudo-Random Numbers generator
+// Based on [rc4ok_ctx], generates sequence of pseudo-random bytes length[n],
 // and deploy it by pointer [p]
 static void rc4ok_prng(uint8_t *p, int n) {
     uint8_t *p_end = p + n;
@@ -723,10 +723,10 @@ static void rc4ok_ksa(const uint8_t *p, int n) {
 
 /*-----------------------------------------------------------------------------*/
 // Entropy mixer
-// Adds 16-bit physical entrpy value [x] to rc4ok context [rc4ok_ctx]
+// Adds 16-bit physical entropy value [x] to rc4ok context [rc4ok_ctx]
 void rc4ok_addentropy(uint16_t x) {
     if(rc4ok_ctx == NULL)
-        return; // Cannot add enropy to non-exist CTX
+        return; // Cannot add entropy to non-exist CTX
     // ROL high half-word of j32, and add entropy
 #if   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
     uint16_t *pj16 = (uint16_t *)&rc4ok_ctx->j32 + 1; // Ptr to high half-word of j32

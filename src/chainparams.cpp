@@ -156,6 +156,7 @@ public:
         consensus.CSVHeight = 311210;     // 853f76c3559459fb95033e1d1e796bcf8c74d61dea605e08fd2c3ea4a435967b
         consensus.SegwitHeight = 311210;  // 853f76c3559459fb95033e1d1e796bcf8c74d61dea605e08fd2c3ea4a435967b
         consensus.MMHeight = 219809;
+        consensus.V10CheckHeight = 826000;
         consensus.powLimit = uint256S("00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~arith_uint256(0) >> 32;
         consensus.bnInitialHashTarget = uint256S("00000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~arith_uint256(0) >> 32;
         consensus.nTargetTimespan = 7 * 24 * 60 * 60; // one week
@@ -265,6 +266,7 @@ public:
         consensus.CSVHeight = 457;
         consensus.SegwitHeight = 457;
         consensus.MMHeight = 0;
+        consensus.V10CheckHeight = 467000;
         consensus.powLimit = uint256S("0000000fffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~arith_uint256(0) >> 28;
         consensus.bnInitialHashTarget = uint256S("00000007ffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); //~uint256(0) >> 29;
         consensus.nTargetTimespan = 7 * 24 * 60 * 60; // two week
@@ -356,6 +358,7 @@ public:
         consensus.CSVHeight = 1; // CSV active from block 1; 0 trips assert(pindexPrev) in ContextualCheckBlock for genesis on -reindex
         consensus.SegwitHeight = 0; // SEGWIT is always activated on regtest unless overridden
         consensus.MMHeight = 0;
+        consensus.V10CheckHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
         // regtest: the first blocks use bnInitialHashTarget; keep it at powLimit so blocks can be
         // mined instantly (the testnet value needs ~2^29 hashes per block).

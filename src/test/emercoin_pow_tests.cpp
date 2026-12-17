@@ -6,6 +6,7 @@
 // GetNextTargetRequired() must give each block's nBits from its ancestors, and
 // GetProofOfWorkReward() each PoW block's mint. Both run on OpenSSL BIGNUM (CBigNum), so a
 // replacement of it, or any change to the retarget rules, shows up here in seconds.
+// Also the block version supermajority (IsSuperMajority()), which must not be lost once reached.
 
 #include <chain.h>
 #include <chainparams.h>
@@ -103,6 +104,45 @@ BOOST_AUTO_TEST_CASE(mainnet_pow_reward)
     BOOST_CHECK_GT(checked, 1000);
     BOOST_TEST_MESSAGE(strprintf("PoW blocks: %d, minted exactly the reward: %d", checked, exact));
     BOOST_CHECK_GT(exact, 100); // mainnet data: 132 of 1316
+}
+
+// Once the supermajority is reached and older blocks are rejected, it must hold whatever the order
+// of PoW and PoS blocks. Counting the two kinds separately breaks this: a new PoS block may push a
+// new-version PoW block out of the window while old-version PoW blocks stay in it.
+BOOST_AUTO_TEST_CASE(supermajority_is_not_lost)
+{
+    const Consensus::Params& params = Params().GetConsensus();
+    const int window = params.nToCheckBlockUpgradeMajority;
+    const int required = params.nRejectBlockOutdatedMajority;
+
+    std::vector<CBlockIndex> index(3 * window);
+    int height = 0;
+    auto add = [&](int count, int version, bool pos) {
+        for (; count > 0; count--, height++) {
+            index[height].nHeight = height;
+            index[height].nVersion = version;
+            index[height].nFlags = pos ? BLOCK_PROOF_OF_STAKE : 0;
+            index[height].pprev = height > 0 ? &index[height - 1] : nullptr;
+        }
+    };
+    auto active = [&] { return IsSuperMajority(10, &index[height - 1], required, params); };
+
+    // exactly one block short of the threshold, then on it; old blocks are both PoW and PoS
+    const int old_pow = 5, old_pos = window - required - old_pow;
+    add(30, 10, false);
+    add(old_pow, 9, false);
+    add(old_pos, 9, true);
+    add(required - 31, 10, true);
+    BOOST_CHECK_EQUAL(height, window - 1);
+    BOOST_CHECK(!active());
+    add(1, 10, true);
+    BOOST_CHECK(active());
+
+    // from now on only version 10 blocks come, all of them PoS: the old PoW blocks leave last
+    while (height < 2 * window) {
+        add(1, 10, true);
+        BOOST_CHECK_MESSAGE(active(), strprintf("supermajority lost %d blocks after it was reached", height - window));
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

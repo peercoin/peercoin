@@ -14,6 +14,7 @@
   leaves the name unchanged.
 - Non-ASCII text sent as \\uXXXX escapes to a -legacyrpc node is stored as UTF-8, except
   \\u0000-\\u00FF, which stay single bytes.
+- One tx may carry several names.
 """
 
 from test_framework.blocktools import add_witness_commitment, create_block, create_coinbase
@@ -178,6 +179,14 @@ class NamesTest(BitcoinTestFramework):
         node2.name_new("test:latin", "\u00e9", 1)
         self.mine(node0)
         assert_equal(node0.name_show("test:latin", "hex")["value"], "e9")
+
+        self.log.info("One tx may carry several names (name_updatemany)")
+        node0.name_updatemany([{"NEW": "test:multi1", "value": "m1", "days": 1},
+                               {"NEW": "test:multi2", "value": "m2", "days": 1}])
+        self.mine(node0)
+        show1 = self.assert_name("test:multi1", value="m1")
+        show2 = self.assert_name("test:multi2", value="m2")
+        assert_equal(show1["txid"], show2["txid"])
 
 
     def raw_name_tx(self, node, op, name, value):
