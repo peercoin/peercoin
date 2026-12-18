@@ -18,6 +18,7 @@
 #include <netbase.h>
 #include <net_permissions.h>
 #include <primitives/transaction.h>
+#include <random.h>
 #include <scheduler.h>
 #include <ui_interface.h>
 #include <util/strencodings.h>
@@ -1310,7 +1311,7 @@ void CConnman::SocketHandler()
             pnode->AddRef();
     }
 
-    std::random_shuffle(vNodesCopy.begin(), vNodesCopy.end());
+    Shuffle(vNodesCopy.begin(), vNodesCopy.end(), FastRandomContext());
 
     for (CNode* pnode : vNodesCopy)
     {
@@ -1989,7 +1990,7 @@ void CConnman::ThreadMessageHandler()
             }
         }
 
-        std::random_shuffle(vNodesCopy.begin(), vNodesCopy.end());
+        Shuffle(vNodesCopy.begin(), vNodesCopy.end(), FastRandomContext());
 
         bool fMoreWork = false;
 

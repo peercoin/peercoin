@@ -7,6 +7,7 @@
 
 #include <util/system.h>
 #include <util/moneystr.h>
+#include <random.h>
 
 #include <boost/optional.hpp>
 
@@ -367,7 +368,7 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
              );
          break;
        default:
-          random_shuffle(vCoins.begin(), vCoins.end(), GetRandInt);
+          Shuffle(vCoins.begin(), vCoins.end(), FastRandomContext());
          break;
     } // switch
 
