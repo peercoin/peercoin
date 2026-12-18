@@ -33,4 +33,5 @@ export LDFLAGS CPPFLAGS CFLAGS CXXFLAGS
 #./configure --enable-debug --disable-dependency-tracking
 #./configure --enable-debug --with-libs
 #./configure --disable-tests --enable-debug  --disable-util-tx --disable-gui-tests --enable-bip70 --disable-dependency-tracking
-./configure --disable-tests --enable-debug  --disable-util-tx --disable-gui-tests --disable-dependency-tracking
+#./configure --disable-tests --enable-debug  --disable-util-tx --disable-gui-tests --disable-dependency-tracking
+./configure --disable-tests  --disable-util-tx --disable-gui-tests --disable-dependency-tracking

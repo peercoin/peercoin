@@ -38,6 +38,6 @@ patch -p2 < clang.patch
 # Build the library and install to specified prefix
 cd build_unix/
 ./../dist/configure --enable-cxx --disable-shared --with-pic --prefix=$BDB_PREFIX
-gmake install
+gmake install clean
 cd ../..
 
