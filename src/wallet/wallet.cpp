@@ -1295,6 +1295,8 @@ void CWallet::MarkInputsDirty(const CTransactionRef& tx)
         auto it = mapWallet.find(txin.prevout.hash);
         if (it != mapWallet.end()) {
             it->second.MarkDirty();
+            // emercoin: the spent state of this coin may have changed too: tell it to the minting table in GUI
+            NotifyTransactionChanged(this, it->first, CT_UPDATED);
         }
     }
 }

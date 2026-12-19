@@ -559,7 +559,14 @@ BOOST_FIXTURE_TEST_CASE(orphaned_coinstake_releases_inputs, ListCoinsTestingSetu
 
     // 2. Reorg: our block is disconnected
     const uint32_t commit_cnt = wallet->m_nCommitCnt;
+    int input_notified = 0; // the minting table in GUI relies on this
+    boost::signals2::scoped_connection conn(wallet->NotifyTransactionChanged.connect(
+        [&](CWallet*, const uint256& hash, ChangeType status) {
+            if (hash == prev_hash && status == CT_UPDATED && !is_spent()) input_notified++;
+        }));
     wallet->BlockDisconnected(block);
+    BOOST_CHECK(input_notified > 0);
+    conn.disconnect();
     BOOST_CHECK(wallet->m_nCommitCnt != commit_cnt); // the minter must reload its coins
     BOOST_CHECK(!is_spent());
     BOOST_CHECK_EQUAL(balance(), balance_before);
