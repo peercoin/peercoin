@@ -361,7 +361,6 @@ EMERCOIN_TODO_TESTS += test/mempool_tests.cpp             # rolling minimum fee 
 EMERCOIN_TODO_TESTS += test/merkleblock_tests.cpp         # Bitcoin block hex
 EMERCOIN_TODO_TESTS += test/miner_tests.cpp               # Bitcoin nonces, subsidy and fees: needs a rewrite
 EMERCOIN_TODO_TESTS += test/policyestimator_tests.cpp     # fee estimation does not apply to flat fees
-EMERCOIN_TODO_TESTS += test/random_tests.cpp              # GetRandBytes is RC4OK: deterministic test mode is ignored
 EMERCOIN_TODO_TESTS += test/rpc_tests.cpp                 # Bitcoin tx hex and addresses
 EMERCOIN_TODO_TESTS += test/script_tests.cpp              # script_tests.json built from Bitcoin txs: regenerate
 EMERCOIN_TODO_TESTS += test/sighash_tests.cpp             # sighash.json: Bitcoin tx format: regenerate

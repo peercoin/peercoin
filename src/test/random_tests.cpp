@@ -4,7 +4,9 @@
 
 #include <random.h>
 
+#include <crypto/rc4ok.h>
 #include <test/setup_common.h>
+#include <util/strencodings.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -20,8 +22,28 @@ BOOST_AUTO_TEST_CASE(osrandom_tests)
 
 BOOST_AUTO_TEST_CASE(fastrandom_tests)
 {
-    // emercoin: FastRandomContext is RC4OK-only, there is no deterministic mode.
-    // Check that independent draws differ.
+    // Check that seeded RC4OK contexts are deterministic
+    // emercoin: FastRandomContext has no deterministic mode, tests use own
+    // seeded RC4OK instances (GetRand* always runs on the global generator).
+    SeededRandomContext ctx1(uint256{}), ctx2(uint256{});
+    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
+    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
+    BOOST_CHECK_EQUAL(ctx1.rand64(), ctx2.rand64());
+    BOOST_CHECK_EQUAL(ctx1.randbits(3), ctx2.randbits(3));
+    BOOST_CHECK(ctx1.randbytes(17) == ctx2.randbytes(17));
+    BOOST_CHECK(ctx1.rand256() == ctx2.rand256());
+    BOOST_CHECK_EQUAL(ctx1.randbits(7), ctx2.randbits(7));
+    BOOST_CHECK(ctx1.randbytes(128) == ctx2.randbytes(128));
+    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
+    BOOST_CHECK_EQUAL(ctx1.randbits(3), ctx2.randbits(3));
+    BOOST_CHECK(ctx1.rand256() == ctx2.rand256());
+    BOOST_CHECK(ctx1.randbytes(50) == ctx2.randbytes(50));
+
+    // Different seeds give different sequences
+    SeededRandomContext ctx5(uint256S("1"));
+    BOOST_CHECK(ctx1.rand256() != ctx5.rand256());
+
+    // Check that nondeterministic ones are not
     for (int i = 10; i > 0; --i) {
         BOOST_CHECK(GetRand(std::numeric_limits<uint64_t>::max()) != uint64_t{10393729187455219830U});
         BOOST_CHECK(GetRandInt(std::numeric_limits<int>::max()) != int{769702006});
@@ -38,6 +60,29 @@ BOOST_AUTO_TEST_CASE(fastrandom_tests)
         FastRandomContext ctx3, ctx4;
         BOOST_CHECK(ctx3.randbytes(7) != ctx4.randbytes(7));
     }
+}
+
+/** emercoin: known-answer test, pins the RC4OK algorithm (KSA + PRNG). */
+BOOST_AUTO_TEST_CASE(rc4ok_known_answer)
+{
+    // Reference vector from https://github.com/emercoin/rc4ok (demo_rc4ok.c):
+    // key without the terminating zero, context zeroed (j = 0)
+    const std::string key = "rc4ok-is-the-best";
+    const std::string refvec =
+        "104a1e8e59b30367993396b46060165a7fd9e271e86e07f5a518ee408196584c"
+        "356750bd3f1787406d0f06cd8a0e827680baf8232df46accface401a9550e692";
+    rc4ok ctx;
+    memset((void*)&ctx, 0, sizeof(ctx));
+    rc4ok_ksa(&ctx, (const uint8_t*)key.data(), key.size());
+    std::vector<unsigned char> out(64);
+    rc4ok_prng(&ctx, out.data(), out.size());
+    BOOST_CHECK_EQUAL(HexStr(out), refvec);
+
+    // SeededRandomContext is the same generator: zero seed, computed by the
+    // same rc4ok_ksa()/rc4ok_prng() as above
+    SeededRandomContext sctx(uint256{});
+    BOOST_CHECK_EQUAL(HexStr(sctx.randbytes(32)),
+        "0f4a171cf46e6c0da6028731172b54d87814d5420176c50a303f4c0d09ad809d");
 }
 
 BOOST_AUTO_TEST_CASE(fastrandom_randbits)
@@ -81,7 +126,7 @@ BOOST_AUTO_TEST_CASE(stdrandom_test)
 /** Test that Shuffle reaches every permutation with equal probability. */
 BOOST_AUTO_TEST_CASE(shuffle_stat_test)
 {
-    FastRandomContext ctx;
+    SeededRandomContext ctx(uint256{}); // emercoin: deterministic, as in Bitcoin
     uint32_t counts[5 * 5 * 5 * 5 * 5] = {0};
     for (int i = 0; i < 12000; ++i) {
         int data[5] = {0, 1, 2, 3, 4};

@@ -27,7 +27,7 @@ class prevector_tester {
 
     typedef typename pretype::size_type Size;
     bool passed = true;
-    FastRandomContext rand_cache;
+    SeededRandomContext rand_cache;
     uint256 rand_seed;
 
 
@@ -210,6 +210,7 @@ public:
     prevector_tester() {
         SeedInsecureRand();
         rand_seed = InsecureRand256();
+        rand_cache = SeededRandomContext(rand_seed);
     }
 };
 

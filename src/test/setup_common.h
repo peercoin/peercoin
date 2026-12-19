@@ -6,6 +6,7 @@
 #define BITCOIN_TEST_SETUP_COMMON_H
 
 #include <chainparamsbase.h>
+#include <crypto/rc4ok.h>
 #include <fs.h>
 #include <key.h>
 #include <pubkey.h>
@@ -13,6 +14,7 @@
 #include <scheduler.h>
 #include <txmempool.h>
 
+#include <string.h>
 #include <type_traits>
 
 #include <boost/thread.hpp>
@@ -25,13 +27,36 @@ std::ostream& operator<<(typename std::enable_if<std::is_enum<T>::value, std::os
 }
 
 /**
+ * emercoin: RC4OK instance with its own context and seed, for tests. No
+ * entropy is ever added to it, so the same seed gives the same sequence.
+ * Same interface as FastRandomContext (both are RandomMixin).
+ */
+class SeededRandomContext : public RandomMixin<SeededRandomContext> {
+private:
+    rc4ok m_ctx;
+
+public:
+    /** Seed from the global generator: a new sequence on each run. */
+    SeededRandomContext() noexcept { Seed(GetRandHash()); }
+    explicit SeededRandomContext(const uint256& seed) noexcept { Seed(seed); }
+
+    void Seed(const uint256& seed) noexcept
+    {
+        memset((void*)&m_ctx, 0, sizeof(m_ctx)); // j32 too: KSA keeps it as is
+        rc4ok_ksa(&m_ctx, seed.begin(), seed.size());
+    }
+
+    void fillrand(unsigned char* p, int n) noexcept { rc4ok_prng(&m_ctx, p, n); }
+};
+
+/**
  * This global and the helpers that use it are not thread-safe.
  *
  * If thread-safety is needed, the global could be made thread_local (given
  * that thread_local is supported on all architectures we support) or a
  * per-thread instance could be used in the multi-threaded test.
  */
-extern FastRandomContext g_insecure_rand_ctx;
+extern SeededRandomContext g_insecure_rand_ctx;
 
 /**
  * Flag to make GetRand in random.h return the same number
@@ -40,7 +65,7 @@ extern bool g_mock_deterministic_tests;
 
 static inline void SeedInsecureRand(bool deterministic = false)
 {
-    (void)deterministic; // emercoin: FastRandomContext has no deterministic mode
+    g_insecure_rand_ctx.Seed(deterministic ? uint256() : GetRandHash());
 }
 
 static inline uint32_t InsecureRand32() { return g_insecure_rand_ctx.rand32(); }
