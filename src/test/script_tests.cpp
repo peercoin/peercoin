@@ -8,6 +8,7 @@
 #include <common/system.h>
 #include <core_io.h>
 #include <key.h>
+#include <policy/policy.h>
 #include <rpc/util.h>
 #include <script/interpreter.h>
 #include <script/script.h>
@@ -1622,6 +1623,141 @@ BOOST_AUTO_TEST_CASE(script_HasValidOps)
     BOOST_CHECK(!script.HasValidOps());
 }
 
+BOOST_AUTO_TEST_CASE(anyprevout_sighash)
+{
+    CMutableTransaction tx;
+    tx.version = 3;
+    tx.nLockTime = 5;
+    tx.vin.resize(1);
+    tx.vin[0].prevout.n = 7;
+    tx.vin[0].nSequence = 42;
+    tx.vout.emplace_back(1000, CScript{} << OP_TRUE);
+    tx.vout.emplace_back(500, CScript{} << OP_FALSE);
+    const CTxOut spent{2000, CScript{} << OP_1 << std::vector<unsigned char>(32, 0x11)};
+    PrecomputedTransactionData data;
+    data.Init(tx, {spent}, /*force=*/true);
+
+    ScriptExecutionData exec;
+    exec.m_annex_init = exec.m_annex_present = true;
+    exec.m_annex_hash = (HashWriter{} << ParseHex("50ab")).GetSHA256();
+    exec.m_tapleaf_hash_init = exec.m_codeseparator_pos_init = true;
+    exec.m_tapleaf_hash = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, CScript{} << OP_1 << OP_CHECKSIG);
+    exec.m_codeseparator_pos = 0xffffffff;
+
+    // Independent SHA256 vectors for the BIP118 message, including an annex
+    // and two different outputs to distinguish ALL from SINGLE.
+    const std::pair<uint8_t, const char*> vectors[]{
+        {0x00, "98587be175e60311e4b43545cae9b2b3cc0a721d2a2c3444868d1164f6485ae4"},
+        {0x81, "bb67bde5f71d3b5d28eb28115c420708885656412d8a9dda10d2184b6cb3ccda"},
+        {0x41, "06523089ec414c5b8b0522ad835e11d38ed001cd64aeb5d80d621348f68436dd"},
+        {0x42, "9c73b830942e5f4fc8cbb3e797097300d98afefc55d5c81d23a46270c082a594"},
+        {0x43, "96b9fb0615ec8b5a71ad29967e429567fef2e6d5943edb32d191a17afdd7a34a"},
+        {0xc1, "84e439d4c613bf0d3c6a959dcc37e56d43cf0cf5e9a8e02128b01754358a6bf0"},
+        {0xc2, "cb4faceaf3f0dcec9d4205c741111cc06cfe608f7c1d9e8800f2ebf9ffc50146"},
+        {0xc3, "0a68f764ca806ab3f6a66317b316b3d2e957112877420f7d19fd8554f62efbf1"},
+    };
+    uint256 hash;
+    auto compute = [&](uint8_t type, SigVersion path, KeyVersion key) {
+        return SignatureHashSchnorr(hash, exec, tx, 0, type, path, key, data, MissingDataBehavior::FAIL);
+    };
+    for (const auto& [type, expected] : vectors) {
+        BOOST_REQUIRE(compute(type, SigVersion::TAPSCRIPT, KeyVersion::ANYPREVOUT));
+        BOOST_CHECK_EQUAL(HexStr(hash), expected);
+    }
+    BOOST_REQUIRE(compute(0, SigVersion::TAPSCRIPT, KeyVersion::TAPROOT));
+    BOOST_CHECK_EQUAL(HexStr(hash), "b5e1492670854eeb549d8fab405e70ddfd5e24fe8423f1ff288243a886c63d2d");
+    BOOST_REQUIRE(compute(0, SigVersion::TAPROOT, KeyVersion::TAPROOT));
+    BOOST_CHECK_EQUAL(HexStr(hash), "bbbc14f4e040c955b7e72857f3dc9030a2e7a580ab04c544938b6766ef1dd44f");
+
+    for (int type = 0; type <= 255; ++type) {
+        const bool standard{type <= 3 || (type >= 0x81 && type <= 0x83)};
+        const bool bip118{type == 0x41 || type == 0x42 || type == 0x43 || type == 0xc1 || type == 0xc2 || type == 0xc3};
+        BOOST_CHECK_EQUAL(compute(type, SigVersion::TAPSCRIPT, KeyVersion::ANYPREVOUT), standard || bip118);
+        BOOST_CHECK_EQUAL(compute(type, SigVersion::TAPSCRIPT, KeyVersion::TAPROOT), standard);
+        BOOST_CHECK_EQUAL(compute(type, SigVersion::TAPROOT, KeyVersion::TAPROOT), standard);
+        BOOST_CHECK(!compute(type, SigVersion::TAPROOT, KeyVersion::ANYPREVOUT));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(anyprevout_tapscript)
+{
+    CKey internal, external;
+    internal.MakeNewKey(true);
+    external.MakeNewKey(true);
+    const XOnlyPubKey internal_pub{internal.GetPubKey()};
+    const XOnlyPubKey external_pub{external.GetPubKey()};
+    const auto pre_v15 = SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_TAPROOT;
+    const auto post_v15 = pre_v15 | SCRIPT_VERIFY_ANYPREVOUT;
+
+    for (bool use_internal : {false, true}) {
+        // OP_1 pushes the implicit key. The 33-byte form names a different key.
+        CScript script;
+        if (use_internal) {
+            script << OP_1;
+        } else {
+            std::vector<unsigned char> key{0x01};
+            key.insert(key.end(), external_pub.begin(), external_pub.end());
+            script << key;
+        }
+        script << OP_CHECKSIG;
+        TaprootBuilder builder;
+        builder.Add(0, script, TAPROOT_LEAF_TAPSCRIPT).Finalize(internal_pub);
+        const CScript output = CScript{} << OP_1 << ToByteVector(builder.GetOutput());
+        const auto controls = builder.GetSpendData().scripts[{ToByteVector(script), TAPROOT_LEAF_TAPSCRIPT}];
+        BOOST_REQUIRE_EQUAL(controls.size(), 1U);
+
+        CMutableTransaction tx;
+        tx.version = 3;
+        tx.vin.resize(1);
+        tx.vin[0].prevout.n = 0;
+        tx.vout.emplace_back(1000, CScript{} << OP_TRUE);
+        const CTxOut spent{2000, output};
+        auto& witness = tx.vin[0].scriptWitness;
+        witness.stack = {{}, ToByteVector(script), *controls.begin()};
+        auto check = [&](script_verify_flags flags, CAmount amount, ScriptError expected) {
+            PrecomputedTransactionData data;
+            data.Init(tx, {CTxOut{amount, output}});
+            MutableTransactionSignatureChecker checker{&tx, 0, amount, data, MissingDataBehavior::ASSERT_FAIL};
+            ScriptError err;
+            BOOST_CHECK_EQUAL(VerifyScript({}, output, &witness, flags, checker, &err), expected == SCRIPT_ERR_OK);
+            BOOST_CHECK_EQUAL(err, expected);
+        };
+        check(post_v15, spent.nValue, SCRIPT_ERR_EVAL_FALSE);
+        for (uint8_t type : {0x00, 0x41, 0xc1}) {
+            PrecomputedTransactionData data;
+            data.Init(tx, {spent});
+            ScriptExecutionData exec;
+            exec.m_annex_init = true;
+            exec.m_annex_present = false;
+            exec.m_tapleaf_hash_init = exec.m_codeseparator_pos_init = true;
+            exec.m_tapleaf_hash = ComputeTapleafHash(TAPROOT_LEAF_TAPSCRIPT, script);
+            exec.m_codeseparator_pos = 0xffffffff;
+            uint256 hash;
+            BOOST_REQUIRE(SignatureHashSchnorr(hash, exec, tx, 0, type, SigVersion::TAPSCRIPT, KeyVersion::ANYPREVOUT, data, MissingDataBehavior::FAIL));
+            auto& sig = witness.stack[0];
+            sig.resize(64);
+            BOOST_REQUIRE((use_internal ? internal : external).SignSchnorr(hash, sig, nullptr, {}));
+            if (type != SIGHASH_DEFAULT) sig.push_back(type);
+            check(post_v15, spent.nValue, SCRIPT_ERR_OK);
+            check(STANDARD_SCRIPT_VERIFY_FLAGS, spent.nValue, SCRIPT_ERR_OK);
+            check(pre_v15 | SCRIPT_VERIFY_DISCOURAGE_ANYPREVOUT, spent.nValue, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_PUBKEYTYPE);
+
+            ++tx.vin[0].prevout.n;
+            check(post_v15, spent.nValue, type == SIGHASH_DEFAULT ? SCRIPT_ERR_SCHNORR_SIG : SCRIPT_ERR_OK);
+            --tx.vin[0].prevout.n;
+            check(post_v15, spent.nValue + 1, type == 0xc1 ? SCRIPT_ERR_OK : SCRIPT_ERR_SCHNORR_SIG);
+            --tx.vin[0].nSequence;
+            check(post_v15, spent.nValue, SCRIPT_ERR_SCHNORR_SIG);
+            ++tx.vin[0].nSequence;
+
+            sig[0] ^= 1;
+            check(pre_v15, spent.nValue, SCRIPT_ERR_OK);
+            check(post_v15, spent.nValue, SCRIPT_ERR_SCHNORR_SIG);
+            check(STANDARD_SCRIPT_VERIFY_FLAGS, spent.nValue, SCRIPT_ERR_SCHNORR_SIG);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
 {
     // peercoin bridge: canonical BIP341 raw tx hex lacks the PPC legacy nTime
@@ -1691,7 +1827,7 @@ BOOST_AUTO_TEST_CASE(bip341_keypath_test_vectors)
             sed.m_annex_init = true;
             sed.m_annex_present = false;
             uint256 sighash;
-            BOOST_CHECK(SignatureHashSchnorr(sighash, sed, tx, txinpos, hashtype, SigVersion::TAPROOT, txdata, MissingDataBehavior::FAIL));
+            BOOST_CHECK(SignatureHashSchnorr(sighash, sed, tx, txinpos, hashtype, SigVersion::TAPROOT, KeyVersion::TAPROOT, txdata, MissingDataBehavior::FAIL));
             BOOST_CHECK_EQUAL(HexStr(sighash), input["intermediary"]["sigHash"].get_str());
 
             // To verify the sigmsg, hash the expected sigmsg, and compare it with the (expected) sighash.

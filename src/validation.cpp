@@ -1165,7 +1165,12 @@ bool MemPoolAccept::PolicyScriptChecks(const ATMPArgs& args, Workspace& ws)
     //if (IsProtocolV12(tx.nTime))
     //    scriptVerifyFlags &= SCRIPT_VERIFY_TAPROOT;
 
-    // peercoin: SCRIPT_VERIFY_ANYPREVOUT removed upstream in v31-era script flags; taproot-only activation here
+    // Match the next block's v15 activation. Before activation, keep BIP118
+    // keys nonstandard just like other upgradeable tapscript keys.
+    if (!IsProtocolV15(m_active_chainstate.m_chain.Tip())) {
+        scriptVerifyFlags &= ~SCRIPT_VERIFY_ANYPREVOUT;
+        scriptVerifyFlags |= SCRIPT_VERIFY_DISCOURAGE_ANYPREVOUT;
+    }
 
     // Check input scripts and signatures.
     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
@@ -4585,10 +4590,8 @@ bool ChainstateManager::AcceptBlock(const std::shared_ptr<const CBlock>& pblock,
     // the full block's proof type is determined by the presence of a
     // coinstake transaction. Require both views to agree before using the
     // header-derived block index for proof validation and chain trust
-    // accounting. Measure the block's proof type by coinstake presence, not
-    // by the attacker-supplied nFlags, which CBlock::IsProofOfStake() would
-    // otherwise short-circuit on. Treat a mismatch as a mutated block so an
-    // attacker cannot poison the shared block hash with an invalid marker.
+    // accounting. Treat a mismatch as a mutated block so an attacker cannot
+    // poison the shared block hash with an invalid marker.
     const bool block_has_coinstake{block.vtx.size() > 1 && block.vtx[1]->IsCoinStake()};
     if (pindex->IsProofOfStake() != block_has_coinstake) {
         return state.Invalid(BlockValidationResult::BLOCK_MUTATED, "bad-proof-type",
@@ -6377,7 +6380,7 @@ util::Result<void> ChainstateManager::PopulateAndValidateSnapshot(
 
     assert(index);
     assert(index == snapshot_start_block);
-    index->nChainTx = au_data.nChainTx;
+    index->nChainTx = au_data.m_chain_tx_count;
 
     LogInfo("[snapshot] validated snapshot (%.2f MB)",
         coins_cache.DynamicMemoryUsage() / (1000 * 1000));
@@ -6844,4 +6847,3 @@ const CChainParams& Chainstate::GetParams() const { return m_chainman.GetParams(
 const Consensus::Params& Chainstate::GetConsensus() const { return m_chainman.GetConsensus(); }
 bool Chainstate::IsInitialBlockDownload() const { return m_chainman.IsInitialBlockDownload(); }
 kernel::Notifications& Chainstate::GetNotifications() const { return m_chainman.GetNotifications(); }
-

@@ -41,11 +41,20 @@ static CScript ScriptFromHex(const std::string& str)
     return ToScript(*Assert(TryParseHex(str)));
 }
 
-static CMutableTransaction TxFromHex(const std::string& str)
+static bool TxFromHex(const std::string& str, CMutableTransaction& tx)
 {
-    CMutableTransaction tx;
-    SpanReader{ParseHex(str)} >> TX_NO_WITNESS(tx);
-    return tx;
+    const auto tx_data{ParseHex(str)};
+    SpanReader version_reader{tx_data};
+    uint32_t version;
+    version_reader >> version;
+
+    // Bitcoin's test corpus omits Peercoin's nTime field from version 1 and 2
+    // transactions. Those entries cannot be deserialized or have their
+    // Bitcoin signatures verified using Peercoin's transaction format.
+    if (version < 3) return false;
+
+    SpanReader{tx_data} >> TX_NO_WITNESS(tx);
+    return true;
 }
 
 static std::vector<CTxOut> TxOutsFromJSON(const UniValue& univalue)
@@ -75,7 +84,7 @@ static std::vector<script_verify_flags> AllConsensusFlags()
 {
     std::vector<script_verify_flags> ret;
 
-    for (unsigned int i = 0; i < 128; ++i) {
+    for (unsigned int i = 0; i < 256; ++i) {
         script_verify_flags flag = 0;
         if (i & 1) flag |= SCRIPT_VERIFY_P2SH;
         if (i & 2) flag |= SCRIPT_VERIFY_DERSIG;
@@ -84,11 +93,14 @@ static std::vector<script_verify_flags> AllConsensusFlags()
         if (i & 16) flag |= SCRIPT_VERIFY_CHECKSEQUENCEVERIFY;
         if (i & 32) flag |= SCRIPT_VERIFY_WITNESS;
         if (i & 64) flag |= SCRIPT_VERIFY_TAPROOT;
+        if (i & 128) flag |= SCRIPT_VERIFY_ANYPREVOUT;
 
         // SCRIPT_VERIFY_WITNESS requires SCRIPT_VERIFY_P2SH
         if (flag & SCRIPT_VERIFY_WITNESS && !(flag & SCRIPT_VERIFY_P2SH)) continue;
         // SCRIPT_VERIFY_TAPROOT requires SCRIPT_VERIFY_WITNESS
         if (flag & SCRIPT_VERIFY_TAPROOT && !(flag & SCRIPT_VERIFY_WITNESS)) continue;
+        // SCRIPT_VERIFY_ANYPREVOUT requires SCRIPT_VERIFY_TAPROOT
+        if (flag & SCRIPT_VERIFY_ANYPREVOUT && !(flag & SCRIPT_VERIFY_TAPROOT)) continue;
 
         ret.push_back(flag);
     }
@@ -103,7 +115,8 @@ static void AssetTest(const UniValue& test, SignatureCache& signature_cache)
 {
     BOOST_CHECK(test.isObject());
 
-    CMutableTransaction mtx = TxFromHex(test["tx"].get_str());
+    CMutableTransaction mtx;
+    if (!TxFromHex(test["tx"].get_str(), mtx)) return;
     const std::vector<CTxOut> prevouts = TxOutsFromJSON(test["prevouts"]);
     BOOST_CHECK(prevouts.size() == mtx.vin.size());
     size_t idx = test["index"].getInt<int64_t>();

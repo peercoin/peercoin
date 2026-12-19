@@ -20,6 +20,25 @@
 
 BOOST_FIXTURE_TEST_SUITE(validation_tests, TestingSetup)
 
+BOOST_AUTO_TEST_CASE(anyprevout_activation)
+{
+    // Mainnet v15 requires both the previous block's height and time.
+    const uint256 hash{};
+    CBlockIndex prev, block;
+    block.phashBlock = &hash;
+    block.pprev = &prev;
+    prev.nHeight = 801330;
+    prev.nTime = 1741780800;
+    const auto enabled = [&] {
+        return bool(GetBlockScriptFlags(block, *m_node.chainman) & SCRIPT_VERIFY_ANYPREVOUT);
+    };
+    BOOST_CHECK(!enabled());
+    ++prev.nHeight;
+    BOOST_CHECK(enabled());
+    --prev.nTime;
+    BOOST_CHECK(!enabled());
+}
+
 BOOST_AUTO_TEST_CASE(signet_parse_tests)
 {
     ArgsManager signet_argsman;
@@ -157,8 +176,8 @@ BOOST_AUTO_TEST_CASE(block_malleation)
         block.vtx.push_back(MakeTransactionRef(CMutableTransaction{}));
         BOOST_CHECK(is_mutated(block, /*check_witness_root=*/false));
         HashWriter hasher;
-        hasher.write(Span(reinterpret_cast<const std::byte*>(block.vtx[0]->GetHash().data()), 32));
-        hasher.write(Span(reinterpret_cast<const std::byte*>(block.vtx[1]->GetHash().data()), 32));
+        hasher.write(MakeByteSpan(block.vtx[0]->GetHash()));
+        hasher.write(MakeByteSpan(block.vtx[1]->GetHash()));
         block.hashMerkleRoot = hasher.GetHash();
         BOOST_CHECK(is_not_mutated(block, /*check_witness_root=*/false));
 
@@ -167,8 +186,8 @@ BOOST_AUTO_TEST_CASE(block_malleation)
             block.vtx[1] = block.vtx[0];
             BOOST_CHECK(is_mutated(block, /*check_witness_root=*/false));
             HashWriter hasher;
-            hasher.write(Span(reinterpret_cast<const std::byte*>(block.vtx[0]->GetHash().data()), 32));
-            hasher.write(Span(reinterpret_cast<const std::byte*>(block.vtx[1]->GetHash().data()), 32));
+            hasher.write(MakeByteSpan(block.vtx[0]->GetHash()));
+            hasher.write(MakeByteSpan(block.vtx[1]->GetHash()));
             block.hashMerkleRoot = hasher.GetHash();
             BOOST_CHECK(is_mutated(block, /*check_witness_root=*/false));
         }
@@ -216,8 +235,8 @@ BOOST_AUTO_TEST_CASE(block_malleation)
         {
             // Verify that double_sha256(txid1||txid2) == txid3
             HashWriter hasher;
-            hasher.write(Span(reinterpret_cast<const std::byte*>(tx1.GetHash().data()), 32));
-            hasher.write(Span(reinterpret_cast<const std::byte*>(tx2.GetHash().data()), 32));
+            hasher.write(MakeByteSpan(tx1.GetHash()));
+            hasher.write(MakeByteSpan(tx2.GetHash()));
             assert(hasher.GetHash() == tx3.GetHash());
             // Verify that tx3 is 64 bytes in size (without witness).
             assert(GetSerializeSize(tx3, PROTOCOL_VERSION | SERIALIZE_TRANSACTION_NO_WITNESS) == 64);

@@ -356,7 +356,7 @@ bool ComputeNextStakeModifier(const CBlockIndex* pindexCurrent, uint64_t &nStake
 
     // Shuffle before sort
     for(int i = vSortedByTimestamp.size() - 1; i > 1; --i)
-    	std::swap(vSortedByTimestamp[i], vSortedByTimestamp[GetRand(i)]);
+        std::swap(vSortedByTimestamp[i], vSortedByTimestamp[GetRand(i)]);
 
     sort(vSortedByTimestamp.begin(), vSortedByTimestamp.end(), [] (const pair<int64_t, uint256> &a, const pair<int64_t, uint256> &b)
     {
@@ -707,7 +707,7 @@ bool CheckProofOfStake(BlockValidationState &state, CBlockIndex* pindexPrev, con
     }
 
     if (txPrev->GetHash() != txin.prevout.hash)
-        return error("%s() : txid mismatch in CheckProofOfStake()", __PRETTY_FUNCTION__);
+        return error("%s() : txid mismatch in CheckProofOfStake()", __func__);
     if (txin.prevout.n >= txPrev->vout.size())
         return error("CheckProofOfStake() : invalid kernel prevout.n");
 
@@ -806,4 +806,3 @@ unsigned int GetStakeEntropyBit(const CBlock& block)
     }
     return nEntropyBit;
 }
-
