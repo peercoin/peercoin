@@ -10,7 +10,7 @@
 
 static void MerkleRoot(benchmark::State& state)
 {
-    FastRandomContext rng(true);
+    FastRandomContext rng;
     std::vector<uint256> leaves;
     leaves.resize(9001);
     for (auto& item : leaves) {

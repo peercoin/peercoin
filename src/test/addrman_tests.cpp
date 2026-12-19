@@ -24,8 +24,7 @@ public:
     //! Ensure that bucket placement is always the same for testing purposes.
     void MakeDeterministic()
     {
-        nKey.SetNull();
-        insecure_rand = FastRandomContext(true);
+        nKey.SetNull(); // emercoin: insecure_rand is RC4OK and can't be made deterministic
     }
 
     CAddrInfo* Find(const CNetAddr& addr, nid_type* pnId = nullptr)

@@ -40,7 +40,7 @@ extern bool g_mock_deterministic_tests;
 
 static inline void SeedInsecureRand(bool deterministic = false)
 {
-    g_insecure_rand_ctx = FastRandomContext(deterministic);
+    (void)deterministic; // emercoin: FastRandomContext has no deterministic mode
 }
 
 static inline uint32_t InsecureRand32() { return g_insecure_rand_ctx.rand32(); }

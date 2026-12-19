@@ -20,30 +20,8 @@ BOOST_AUTO_TEST_CASE(osrandom_tests)
 
 BOOST_AUTO_TEST_CASE(fastrandom_tests)
 {
-    // Check that deterministic FastRandomContexts are deterministic
-    g_mock_deterministic_tests = true;
-    FastRandomContext ctx1(true);
-    FastRandomContext ctx2(true);
-
-    for (int i = 10; i > 0; --i) {
-        BOOST_CHECK_EQUAL(GetRand(std::numeric_limits<uint64_t>::max()), uint64_t{10393729187455219830U});
-        BOOST_CHECK_EQUAL(GetRandInt(std::numeric_limits<int>::max()), int{769702006});
-    }
-    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
-    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
-    BOOST_CHECK_EQUAL(ctx1.rand64(), ctx2.rand64());
-    BOOST_CHECK_EQUAL(ctx1.randbits(3), ctx2.randbits(3));
-    BOOST_CHECK(ctx1.randbytes(17) == ctx2.randbytes(17));
-    BOOST_CHECK(ctx1.rand256() == ctx2.rand256());
-    BOOST_CHECK_EQUAL(ctx1.randbits(7), ctx2.randbits(7));
-    BOOST_CHECK(ctx1.randbytes(128) == ctx2.randbytes(128));
-    BOOST_CHECK_EQUAL(ctx1.rand32(), ctx2.rand32());
-    BOOST_CHECK_EQUAL(ctx1.randbits(3), ctx2.randbits(3));
-    BOOST_CHECK(ctx1.rand256() == ctx2.rand256());
-    BOOST_CHECK(ctx1.randbytes(50) == ctx2.randbytes(50));
-
-    // Check that a nondeterministic ones are not
-    g_mock_deterministic_tests = false;
+    // emercoin: FastRandomContext is RC4OK-only, there is no deterministic mode.
+    // Check that independent draws differ.
     for (int i = 10; i > 0; --i) {
         BOOST_CHECK(GetRand(std::numeric_limits<uint64_t>::max()) != uint64_t{10393729187455219830U});
         BOOST_CHECK(GetRandInt(std::numeric_limits<int>::max()) != int{769702006});
@@ -103,7 +81,7 @@ BOOST_AUTO_TEST_CASE(stdrandom_test)
 /** Test that Shuffle reaches every permutation with equal probability. */
 BOOST_AUTO_TEST_CASE(shuffle_stat_test)
 {
-    FastRandomContext ctx(true);
+    FastRandomContext ctx;
     uint32_t counts[5 * 5 * 5 * 5 * 5] = {0};
     for (int i = 0; i < 12000; ++i) {
         int data[5] = {0, 1, 2, 3, 4};

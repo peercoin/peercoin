@@ -5,6 +5,7 @@
 
 #include <random.h>
 
+#include <crypto/rc4ok.h>
 #include <crypto/sha512.h>
 #include <support/cleanse.h>
 #ifdef WIN32
@@ -16,6 +17,7 @@
 #include <util/time.h> // for GetTime()
 
 #include <stdlib.h>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -521,18 +523,25 @@ static void SeedTimestamp(CSHA512& hasher) noexcept
 }
 
 /*-----------------------------------------------------------------------------*/
-// Cryptographic-secure PRNG, based on RC4 algorithm, and improved by Oleg Khovayko
-// Contains additional functional: lock-free adding physical randomness (entropy)
-// into PRNG state.
+// RC4OK PRNG: the global generator behind GetRandBytes() and FastRandomContext.
+// The algorithm itself (context, KSA, PRNG) is in crypto/rc4ok.h.
 
-typedef struct {
-    uint8_t           S[0x100]; // S-block
-    volatile uint32_t j32;      // RC4 "j" and extra 1+2 bytes - entropy buffer
-    uint8_t           i;        // RC4 "i"
+// Context pointer and spinlock in one word. A malloc'ed pointer is at least
+// 8-aligned, so its bit 0 is always 0, and is used as the "busy" flag:
+//   0       - not initialized yet
+//   1       - being initialized: no context yet, others wait
+//   ptr     - free
+//   ptr | 1 - in use by some thread
+// The first thread to set bit 0 on 0 gets NULL from rc4ok_acquire() and must
+// initialize. Constant-initialized, so safe even from static constructors.
+// The pointer itself is never lost, so rc4ok_addentropy() always reaches the
+// context, even while it is busy.
+static std::atomic<uintptr_t> rc4ok_word{0};
 
-} rc4ok;
-
-static rc4ok *rc4ok_ctx = NULL; // PRNG context
+// Context pointer from the lock word, NULL if not created yet
+static inline rc4ok *rc4ok_ptr(uintptr_t w) noexcept {
+    return (rc4ok *)(w & ~(uintptr_t)1);
+}
 
 static void SeedFast(CSHA512& hasher) noexcept
 {
@@ -543,8 +552,8 @@ static void SeedFast(CSHA512& hasher) noexcept
     hasher.Write((const unsigned char*)&ptr, sizeof(ptr));
 
     // RC4OK PRNG
-    // if NULL, this is call from RandBytes, RC4OK is not ready yet
-    if(rc4ok_ctx != NULL) {
+    // if no context yet, this may be a call from RC4OK init itself: skip
+    if(rc4ok_ptr(rc4ok_word.load(std::memory_order_relaxed)) != NULL) {
         GetRandBytes(buffer, sizeof(buffer));
         hasher.Write(buffer, sizeof(buffer));
     }
@@ -680,58 +689,18 @@ static void ProcRand(unsigned char* out, int num, RNGLevel level)
 }
 
 /*-----------------------------------------------------------------------------*/
-// Pseudo-Random Numbers generator
-// Based on [rc4ok_ctx], generates sequence of pseudo-random bytes length[n],
-// and deploy it by pointer [p]
-static void rc4ok_prng(uint8_t *p, int n) {
-    uint8_t *p_end = p + n;
-    while(p < p_end) {
-        uint8_t    i = rc4ok_ctx->i += 11;
-        uint32_t j32 = rc4ok_ctx->j32;
-        uint8_t x = rc4ok_ctx->S[i];
-        j32 = ((j32 << 1) | (j32 >> 31)) + x;
-        rc4ok_ctx->j32  = j32;
-        uint8_t j = j32;
-        uint8_t y = rc4ok_ctx->S[j];
-        rc4ok_ctx->S[j] = x;
-        rc4ok_ctx->S[i] = y;
-        *p++ = rc4ok_ctx->S[(uint8_t)(x + y)];
-    } // while
-} // rc4ok_prng
-
-/*-----------------------------------------------------------------------------*/
-// Key Scheduling Algorithm
-// Inits rc4ok context [rc4ok_ctx] with byte-string [p] length [n]
-static void rc4ok_ksa(const uint8_t *p, int n) {
-    uint8_t i = 0;
-    uint8_t j = 0;
-    do {
-        j += 233;
-        rc4ok_ctx->S[i] = j;
-    } while(++i);
-    // After 256 iterations here, both (i, j) == 0 again
-    do {
-        j += rc4ok_ctx->S[i] + p[i % n];
-        uint8_t x = rc4ok_ctx->S[i]; rc4ok_ctx->S[i] = rc4ok_ctx->S[j]; rc4ok_ctx->S[j] = x;
-    } while(++i);
-
-    rc4ok_ctx->i = rc4ok_ctx->S[j ^ 0x55]; // Randomize i
-    // don't cleanup rc4ok_ctx->j here, keep undef/random
-    uint8_t dummy[0x100]; // 256 empty iterations for remix S-block
-    rc4ok_prng(dummy, sizeof(dummy));
-} // rc4ok_ksa
-
-/*-----------------------------------------------------------------------------*/
 // Entropy mixer
-// Adds 16-bit physical entropy value [x] to rc4ok context [rc4ok_ctx]
+// Adds 16-bit physical entropy value [x] to rc4ok context.
+// Lock-free: works even while another thread holds the context.
 void rc4ok_addentropy(uint16_t x) {
-    if(rc4ok_ctx == NULL)
+    rc4ok *ctx = rc4ok_ptr(rc4ok_word.load(std::memory_order_relaxed));
+    if(ctx == NULL)
         return; // Cannot add entropy to non-exist CTX
     // ROL high half-word of j32, and add entropy
 #if   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    uint16_t *pj16 = (uint16_t *)&rc4ok_ctx->j32 + 1; // Ptr to high half-word of j32
+    uint16_t *pj16 = (uint16_t *)&ctx->j32 + 1; // Ptr to high half-word of j32
 #elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    uint16_t *pj16 = (uint16_t *)&rc4ok_ctx->j32;     // Ptr to high half-word of j32
+    uint16_t *pj16 = (uint16_t *)&ctx->j32;     // Ptr to high half-word of j32
 #else
 #error "Unknown Endian, please correct"
 #endif
@@ -740,22 +709,67 @@ void rc4ok_addentropy(uint16_t x) {
 } // rc4ok_addentropy
 
 /*-----------------------------------------------------------------------------*/
+// Creates and seeds RC4OK context. Called once, by the thread that took
+// the lock word while it was 0 (word is 1 now, other threads wait).
+// Returns the context still owned by the caller: release it after use.
+static rc4ok *rc4ok_init() noexcept {
+    uint8_t key[32];
+    RNGState& rng = GetRNGState();
+    CSHA512 startup_hasher;
+    SeedStartup(startup_hasher, rng); // SeedFast() inside skips RC4OK: no context yet
+    rng.MixExtract(key, sizeof(key), std::move(startup_hasher), true);
+    rc4ok *ctx = (rc4ok *)malloc(sizeof(rc4ok));
+    assert(ctx != NULL && ((uintptr_t)ctx & 1) == 0);
+    // Publish as busy: rc4ok_addentropy() already works during rc4ok_ksa()
+    rc4ok_word.store((uintptr_t)ctx | 1, std::memory_order_relaxed);
+    rc4ok_ksa(ctx, key, sizeof(key));
+    memory_cleanse(key, sizeof(key));
+    return ctx;
+} // rc4ok_init
+
+// CPU hint inside spin-wait loop
+static inline void rc4ok_cpu_relax() noexcept {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+    __asm__ __volatile__("isb" ::: "memory");
+#elif defined(__arm__) && (__ARM_ARCH >= 7)
+    __asm__ __volatile__("yield" ::: "memory");
+#endif
+}
+
+// Takes the context: sets "busy" bit. If it was clear before, we own it.
+// Only bit 0 of the old value is tested, so x86 does it by single "lock bts";
+// then the word can't change until our release, so read the pointer from it.
+// Returns NULL if there is no context yet: then the caller must create it.
+static rc4ok *rc4ok_acquire() noexcept {
+    for(unsigned n = 0; ; ) {
+        if((rc4ok_word.fetch_or(1, std::memory_order_acquire) & 1) == 0)
+            return rc4ok_ptr(rc4ok_word.load(std::memory_order_relaxed));
+        // Busy: wait by reading only, to keep the cache line shared
+        do {
+            if(++n < 64)
+                rc4ok_cpu_relax();
+            else
+                std::this_thread::yield(); // owner may be preempted
+        } while(rc4ok_word.load(std::memory_order_relaxed) & 1);
+    }
+} // rc4ok_acquire
+
+// Returns the context: only the owner can do it, so plain release store
+static inline void rc4ok_release(rc4ok *ctx) noexcept {
+    rc4ok_word.store((uintptr_t)ctx, std::memory_order_release);
+}
+
+/*-----------------------------------------------------------------------------*/
 void GetRandBytes(unsigned char* buf, int num) noexcept {
     // original code from Bitcoin - disabled here
     //    ProcRand(buf, num, RNGLevel::FAST);
-    static Mutex s_mutex;
-    LOCK(s_mutex);
-    if(rc4ok_ctx == NULL) {
-        uint8_t key[32];
-        RNGState& rng = GetRNGState();
-        CSHA512 startup_hasher;
-        SeedStartup(startup_hasher, rng);
-        rng.MixExtract(key, sizeof(key), std::move(startup_hasher), true);
-        rc4ok_ctx = (rc4ok *)malloc(sizeof(rc4ok));
-        // This is OK, when rc4ok_addentropy() works during rc4ok_ksa()
-        rc4ok_ksa(key, sizeof(key));
-    }
-    rc4ok_prng(buf, num);
+    rc4ok *ctx = rc4ok_acquire();
+    if(__builtin_expect(ctx == NULL, 0))
+        ctx = rc4ok_init(); // First call ever: we hold the word, create the context
+    rc4ok_prng(ctx, buf, num);
+    rc4ok_release(ctx);
 } // GetRandBytes
 
 void GetStrongRandBytes(unsigned char* buf, int num) noexcept { ProcRand(buf, num, RNGLevel::SLOW); }
@@ -794,39 +808,6 @@ uint256 GetRandHash() noexcept
     uint256 hash;
     GetRandBytes((unsigned char*)&hash, sizeof(hash));
     return hash;
-}
-
-void FastRandomContext::RandomSeed()
-{
-    uint256 seed = GetRandHash();
-    rng.SetKey(seed.begin(), 32);
-    requires_seed = false;
-}
-
-uint256 FastRandomContext::rand256() noexcept
-{
-    if (bytebuf_size < 32) {
-        FillByteBuffer();
-    }
-    uint256 ret;
-    memcpy(ret.begin(), bytebuf + 64 - bytebuf_size, 32);
-    bytebuf_size -= 32;
-    return ret;
-}
-
-std::vector<unsigned char> FastRandomContext::randbytes(size_t len)
-{
-    if (requires_seed) RandomSeed();
-    std::vector<unsigned char> ret(len);
-    if (len > 0) {
-        rng.Keystream(&ret[0], len);
-    }
-    return ret;
-}
-
-FastRandomContext::FastRandomContext(const uint256& seed) noexcept : requires_seed(false), bytebuf_size(0), bitbuf_size(0)
-{
-    rng.SetKey(seed.begin(), 32);
 }
 
 bool Random_SanityCheck()
@@ -875,63 +856,12 @@ bool Random_SanityCheck()
     return true;
 }
 
-FastRandomContext::FastRandomContext(bool fDeterministic) noexcept : requires_seed(!fDeterministic), bytebuf_size(0), bitbuf_size(0)
-{
-    if (!fDeterministic) {
-        return;
-    }
-    uint256 seed;
-    rng.SetKey(seed.begin(), 32);
-}
-
-FastRandomContext& FastRandomContext::operator=(FastRandomContext&& from) noexcept
-{
-    requires_seed = from.requires_seed;
-    rng = from.rng;
-    std::copy(std::begin(from.bytebuf), std::end(from.bytebuf), std::begin(bytebuf));
-    bytebuf_size = from.bytebuf_size;
-    bitbuf = from.bitbuf;
-    bitbuf_size = from.bitbuf_size;
-    from.requires_seed = true;
-    from.bytebuf_size = 0;
-    from.bitbuf_size = 0;
-    return *this;
-}
-
-/** Generate a random (bits)-bit integer. */
-uint64_t FastRandomContext::randbits(int bits) noexcept {
-#if 1
-    if(bits == 0)
-        return 0;
-    uint64_t rc;
-    int numbytes = (bits + 7) >> 3;
-    GetRandBytes((uint8_t *)&rc, numbytes);
-#if   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-    return rc & (~(uint64_t)0 >> (64 - bits));
-#elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    return rc >> (64 - bits);
-#else
-#error "Unknown Endian, please correct"
-#endif
-#else
-    if (bits == 0) {
-        return 0;
-    } else if (bits > 32) {
-        return rand64() >> (64 - bits);
-    } else {
-        if (bitbuf_size < bits) FillBitBuffer();
-        uint64_t ret = bitbuf & (~(uint64_t)0 >> (64 - bits));
-        bitbuf >>= bits;
-        bitbuf_size -= bits;
-        return ret;
-    }
-#endif
-} // randbits
-
 void RandomInit()
 {
     // Invoke RNG code to trigger initialization (if not already performed)
     ProcRand(nullptr, 0, RNGLevel::FAST);
+    // emercoin: init RC4OK too, before other threads start
+    GetRandBytes(nullptr, 0);
 
     ReportHardwareRand();
 }

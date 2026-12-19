@@ -42,7 +42,7 @@ static void CCheckQueueSpeedPrevectorJob(benchmark::State& state)
     }
     while (state.KeepRunning()) {
         // Make insecure_rand here so that each iteration is identical.
-        FastRandomContext insecure_rand(true);
+        FastRandomContext insecure_rand;
         CCheckQueueControl<PrevectorJob> control(&queue);
         std::vector<std::vector<PrevectorJob>> vBatches(BATCHES);
         for (auto& vChecks : vBatches) {
