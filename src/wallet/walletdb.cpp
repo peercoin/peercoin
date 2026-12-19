@@ -1077,7 +1077,7 @@ static DBErrors LoadTxRecords(CWallet* pwallet, DatabaseBatch& batch, bool& any_
     // After loading all tx records, abandon any coinbase that is no longer in the active chain.
     // This could happen during an external wallet load, or if the user replaced the chain data.
     for (auto& [id, wtx] : pwallet->mapWallet) {
-        if (wtx.IsCoinBase() && wtx.isInactive()) {
+        if ((wtx.IsCoinBase() || wtx.IsCoinStake()) && wtx.isInactive()) {
             pwallet->AbandonTransaction(wtx);
         }
     }
