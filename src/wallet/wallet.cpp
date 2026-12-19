@@ -1934,7 +1934,9 @@ int64_t CalculateMaximumSignedTxSize(const CTransaction &tx, const CWallet *wall
         // implies that we can sign for every input.
         return -1;
     }
-    return GetVirtualTransactionSize(CTransaction(txNew));
+    // emercoin: full size including witness, not the virtual size: consensus takes
+    // the fee from it, see CTransaction::GetMinFee()
+    return ::GetSerializeSize(CTransaction(txNew), PROTOCOL_VERSION);
 }
 
 int CalculateMaximumSignedInputSize(const CTxOut& txout, const CWallet* wallet, bool use_max_sig)
