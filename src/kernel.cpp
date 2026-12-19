@@ -480,15 +480,13 @@ bool CheckProofOfStake(CValidationState &state, CBlockIndex* pindexPrev, const C
     CBlockHeader header;
     CTransactionRef txPrev;
     {
-        CAutoFile file(OpenBlockFile(postx, true), SER_DISK, CLIENT_VERSION);
+        FlatFileReader file(OpenBlockFileShared(postx), postx.nPos, SER_DISK, CLIENT_VERSION);
         if (file.IsNull()) {
             return error("%s: OpenBlockFile failed", __func__);
         }
         try {
             file >> header;
-            if (fseek(file.Get(), postx.nTxOffset, SEEK_CUR)) {
-                return error("%s: fseek(...) failed", __func__);
-            }
+            file.ignore(postx.nTxOffset);
             file >> txPrev;
         } catch (std::exception &e) {
             return error("%s: Deserialize or I/O error - %s", __func__, e.what());
@@ -675,7 +673,7 @@ bool CreateCoinStake(CWallet* pwallet, unsigned int nBits, int64_t nSearchInterv
           CBlockHeader *cbh = (CBlockHeader *)0x1; // default=Error
           if (g_txindex && g_txindex->FindTxPosition(tx_hash, postx)) {
             // Read block header
-            CAutoFile file(OpenBlockFile(postx, true), SER_DISK, CLIENT_VERSION);
+            FlatFileReader file(OpenBlockFileShared(postx), postx.nPos, SER_DISK, CLIENT_VERSION);
             cbh = new CBlockHeader;
             try {
               file >> *cbh;

@@ -123,4 +123,59 @@ BOOST_AUTO_TEST_CASE(flatfile_flush)
     BOOST_CHECK_EQUAL(fs::file_size(seq.FileName(FlatFilePos(0, 1))), 1);
 }
 
+// emercoin: shared read-only handles
+BOOST_AUTO_TEST_CASE(flatfile_shared_reader)
+{
+    FlatFileSeq seq(GetDataDir(), "s", 16 * 1024);
+
+    BOOST_CHECK(seq.OpenShared(FlatFilePos()) == nullptr);
+    BOOST_CHECK(seq.OpenShared(FlatFilePos(0, 0)) == nullptr); // no such file
+    {
+        FlatFileReader reader(nullptr, 0, SER_DISK, CLIENT_VERSION);
+        uint32_t v;
+        BOOST_CHECK(reader.IsNull());
+        BOOST_CHECK_THROW(reader >> v, std::ios_base::failure);
+    }
+
+    // More files than may stay open; 3000 numbers do not fit into the reader's buffer
+    const int files = 40;
+    for (int n = 0; n < files; n++) {
+        CAutoFile file(seq.Open(FlatFilePos(n, 0)), SER_DISK, CLIENT_VERSION);
+        for (uint32_t i = 0; i < 3000; i++) file << (uint32_t)(n * 10000 + i);
+    }
+    for (int pass = 0; pass < 2; pass++) {
+        for (int n = 0; n < files; n++) {
+            FlatFileReader reader(seq.OpenShared(FlatFilePos(n, 0)), 8, SER_DISK, CLIENT_VERSION);
+            uint32_t v;
+            for (uint32_t i = 2; i < 3000; i++) {
+                reader >> v;
+                BOOST_REQUIRE_EQUAL(v, n * 10000 + i);
+            }
+            BOOST_CHECK_THROW(reader >> v, std::ios_base::failure); // end of file
+        }
+    }
+
+    // Two readers of one handle do not disturb each other
+    auto handle = seq.OpenShared(FlatFilePos(1, 0));
+    FlatFileReader r1(handle, 0, SER_DISK, CLIENT_VERSION), r2(handle, 0, SER_DISK, CLIENT_VERSION);
+    uint32_t v1, v2;
+    r1.ignore(2000 * 4);
+    r1 >> v1; r2 >> v2;
+    BOOST_CHECK_EQUAL(v1, 12000U);
+    BOOST_CHECK_EQUAL(v2, 10000U);
+    r1 >> v1; r2 >> v2;
+    BOOST_CHECK_EQUAL(v1, 12001U);
+    BOOST_CHECK_EQUAL(v2, 10001U);
+
+    // Data overwritten and appended after the file was opened is visible
+    {
+        CAutoFile file(seq.Open(FlatFilePos(1, 2999 * 4)), SER_DISK, CLIENT_VERSION);
+        file << (uint32_t)77 << (uint32_t)88;
+    }
+    FlatFileReader r3(seq.OpenShared(FlatFilePos(1, 0)), 2999 * 4, SER_DISK, CLIENT_VERSION);
+    r3 >> v1 >> v2;
+    BOOST_CHECK_EQUAL(v1, 77U);
+    BOOST_CHECK_EQUAL(v2, 88U);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

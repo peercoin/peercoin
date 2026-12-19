@@ -247,6 +247,8 @@ bool ProcessNewBlockHeaders(TokBucketPoS *scam_bucket, const std::vector<CBlockH
 
 /** Open a block file (blk?????.dat) */
 FILE* OpenBlockFile(const FlatFilePos &pos, bool fReadOnly = false);
+/** emercoin: shared read-only block file for FlatFileReader; stays open between calls */
+std::shared_ptr<const FlatFileHandle> OpenBlockFileShared(const FlatFilePos &pos);
 /** Translation to a filesystem path */
 fs::path GetBlockPosFilename(const FlatFilePos &pos);
 /** Import blocks from an external file */

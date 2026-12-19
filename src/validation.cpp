@@ -4193,6 +4193,10 @@ FILE* OpenBlockFile(const FlatFilePos &pos, bool fReadOnly) {
     return BlockFileSeq().Open(pos, fReadOnly);
 }
 
+std::shared_ptr<const FlatFileHandle> OpenBlockFileShared(const FlatFilePos &pos) {
+    return BlockFileSeq().OpenShared(pos);
+}
+
 /** Open an undo file (rev?????.dat) */
 static FILE* OpenUndoFile(const FlatFilePos &pos, bool fReadOnly) {
     return UndoFileSeq().Open(pos, fReadOnly);
@@ -5350,11 +5354,11 @@ bool GetEmc7POSReward(const CTransaction& tx, const CCoinsViewCache &view, CAmou
         CDiskTxPos postx;
         CTransactionRef txPrev;
         if (g_txindex->FindTxPosition(prevout.hash, postx)) {
-            CAutoFile file(OpenBlockFile(postx, true), SER_DISK, CLIENT_VERSION);
+            FlatFileReader file(OpenBlockFileShared(postx), postx.nPos, SER_DISK, CLIENT_VERSION);
             CBlockHeader header;
             try {
                 file >> header;
-                fseek(file.Get(), postx.nTxOffset, SEEK_CUR);
+                file.ignore(postx.nTxOffset);
                 file >> txPrev;
             } catch (std::exception &e) {
                 return error("%s() : deserialize or I/O error in GetCoinAge()", __PRETTY_FUNCTION__);
