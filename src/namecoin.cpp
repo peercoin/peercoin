@@ -1956,25 +1956,19 @@ bool CNamecoinHooks::ConnectBlock(CBlockIndex* pindex, const vector<nameCheckRes
     return true;
 }
 
+// Used by emcdns for each DNS query. The name index keeps the value of every operation,
+// so a single read of the record is enough: no need to read the tx from the block file.
 bool CNamecoinHooks::getNameValue(const string& sName, string& sValue)
 {
-    CNameVal name = nameValFromString(sName);
-    if (!pNameDB->Exists(name))
-        return false;
-
-    CTransactionRef tx;
     CNameRecord nameRec;
-    if (!GetLastTxOfName(name, tx, nameRec))
+    if (!pNameDB->ReadName(nameValFromString(sName), nameRec))
         return false;
-    NameTxInfo nti;
-    if (!DecodeNameOutput(tx, nameRec.vNameOp.back().nOut, nti, true))
+    if (nameRec.deleted()) // no operations, or the last one was name_delete
         return false;
-
-    if (!NameActive(name))
+    if (::ChainActive().Height() > nameRec.nExpiresAt)
         return false;
 
-    sValue = stringFromNameVal(nti.value);
-
+    sValue = stringFromNameVal(nameRec.vNameOp.back().value);
     return true;
 }
 

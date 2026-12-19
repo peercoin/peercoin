@@ -23,7 +23,7 @@ First run: -emcdnsallowed, -emcdnslocalcf, -emcdnssuffix, -enumtrust, -enumtollf
   - $tld zones need a signature by an -enumtrust verifier, and its SRL can revoke a record.
   - -enumtollfree takes regex-matched defaults from a file, or from an NVS record (@name).
 - !tld zones: dns:<name>:<n> records need a verifier's signature.
-- An unknown name is NXDOMAIN.
+- An unknown, deleted or expired name is NXDOMAIN. An update is served once it is in a block.
 - Empty UDP datagrams are ignored.
 - Malformed UDP packets (truncated, bad label lengths, compression loops, oversized names,
   random bytes) do not crash or wedge the server: it still answers afterwards.
@@ -291,8 +291,10 @@ class EmcDnsTest(BitcoinTestFramework):
         self.test_local_and_filters()
         self.test_enum()
         self.test_signed_zone()
+        self.test_update_delete()
         self.test_bind_and_robustness()
         self.test_second_run()
+        self.test_expired()
 
     def test_record_types(self):
         self.log.info("A, TXT, AAAA, MX, SRV, TLSA, CAA, PTR records")
@@ -445,6 +447,30 @@ class EmcDnsTest(BitcoinTestFramework):
         assert_equal(self.resolve("badsig.sig", QTYPE_A), (NXDOMAIN, []))
         assert_equal(self.resolve("second.sig", QTYPE_A), (NOERROR, ["10.6.6.10"]))  # first signed of :0, :1, ...
 
+    def test_update_delete(self):
+        node = self.nodes[0]
+        self.log.info("The last value of a name is served, once it is in a block; a deleted name is NXDOMAIN")
+        self.register({"dns:life.coin": "A=10.11.0.1"})
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.1"]))
+        node.name_update("dns:life.coin", "A=10.11.0.2", 1)
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.1"]))
+        node.generate(1)
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.2"]))
+        node.name_delete("dns:life.coin")
+        node.generate(1)
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NXDOMAIN, []))
+        self.register({"dns:life.coin": "A=10.11.0.3"})
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.3"]))
+
+        self.log.info("A disconnected block takes its value back")
+        node.name_update("dns:life.coin", "A=10.11.0.4", 1)
+        tip = node.generate(1)[0]
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.4"]))
+        node.invalidateblock(tip)
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.3"]))
+        node.reconsiderblock(tip)
+        assert_equal(self.resolve("life.coin", QTYPE_A), (NOERROR, ["10.11.0.4"]))
+
     def test_bind_and_robustness(self):
         node = self.nodes[0]
         self.log.info("-emcdnsbindip=127.0.0.1 binds the loopback address only")
@@ -545,6 +571,17 @@ class EmcDnsTest(BitcoinTestFramework):
         assert_greater_than(i, 2)
         assert_equal(self.query(make_query("example.coin", QTYPE_A), expect_reply=False, timeout=0.5), None)
         self.nodes[0].getblockcount()  # the node is alive
+
+    def test_expired(self):
+        self.log.info("A name is served up to its last block, then it is NXDOMAIN")
+        self.restart_node(0, self.dns_args())  # no DAP
+        node = self.nodes[0]
+        self.register({"dns:short.coin": "A=10.12.0.1"})
+        node.generate(node.name_show("dns:short.coin")["expires_at"] - node.getblockcount())
+        assert_equal(node.name_show("dns:short.coin")["expires_in"], 0)
+        assert_equal(self.resolve("short.coin", QTYPE_A), (NOERROR, ["10.12.0.1"]))
+        node.generate(1)
+        assert_equal(self.resolve("short.coin", QTYPE_A), (NXDOMAIN, []))
 
 
 if __name__ == '__main__':
