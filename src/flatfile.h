@@ -6,7 +6,8 @@
 #ifndef BITCOIN_FLATFILE_H
 #define BITCOIN_FLATFILE_H
 
-#include <memory>
+#include <atomic>
+#include <stdint.h>
 #include <string>
 #include <utility>
 
@@ -48,25 +49,6 @@ struct FlatFilePos
 };
 
 /**
- * emercoin: read-only file, which stays open and is shared by all readers.
- * It has no position and no buffer: they belong to FlatFileReader.
- */
-class FlatFileHandle
-{
-private:
-    FILE* const m_file;
-
-public:
-    explicit FlatFileHandle(FILE* file) : m_file(file) {}
-    ~FlatFileHandle() { fclose(m_file); }
-    FlatFileHandle(const FlatFileHandle&) = delete;
-    FlatFileHandle& operator=(const FlatFileHandle&) = delete;
-
-    /** Read up to size bytes from offset. Returns the quantity read; less than size at EOF or error. */
-    size_t ReadAt(char* buf, size_t size, uint64_t offset) const;
-};
-
-/**
  * FlatFileSeq represents a sequence of numbered files storing raw data. This class facilitates
  * access to and efficient management of these files.
  */
@@ -94,13 +76,6 @@ public:
     FILE* Open(const FlatFilePos& pos, bool read_only = false);
 
     /**
-     * emercoin: get a shared read-only handle to the file, nullptr on error.
-     * The last used files stay open, so there is no open/close per each small read.
-     * Windows can't delete an open file, so there each call opens the file again.
-     */
-    std::shared_ptr<const FlatFileHandle> OpenShared(const FlatFilePos& pos) const;
-
-    /**
      * Allocate additional space in a file after the given starting position. The amount allocated
      * will be the minimum multiple of the sequence chunk size greater than add_size.
      *
@@ -122,13 +97,73 @@ public:
 };
 
 /**
- * emercoin: input stream over a shared FlatFileHandle, with its own position and buffer.
+ * emercoin: slot of FlatFileCache. It fits into a single atomic 64-bit word, so one CAS
+ * checks the file number and takes the link. All zeros mean an empty slot.
+ */
+struct FlatFileSlot
+{
+    int32_t fd;          // Windows: HANDLE, it has only 32 significant bits
+    uint32_t file : 20;  // number of the file
+    uint32_t links : 12; // readers using fd right now, at most one per thread
+};
+static_assert(sizeof(FlatFileSlot) == 8, "FlatFileSlot must fit into a 64-bit word");
+
+/**
+ * emercoin: read-only file for FlatFileReader, got from FlatFileCache.
+ * It is either linked from a slot of the cache, or own: closed by the destructor.
+ */
+class FlatFileHandle
+{
+private:
+    int32_t m_fd;                      // -1: no file
+    std::atomic<FlatFileSlot>* m_slot; // nullptr: own file
+
+public:
+    explicit FlatFileHandle(int32_t fd = -1, std::atomic<FlatFileSlot>* slot = nullptr) : m_fd(fd), m_slot(slot) {}
+    FlatFileHandle(FlatFileHandle&& other) : m_fd(other.m_fd), m_slot(other.m_slot) { other.m_fd = -1; other.m_slot = nullptr; }
+    FlatFileHandle& operator=(FlatFileHandle&&) = delete;
+    ~FlatFileHandle();
+
+    bool IsNull() const { return m_fd == -1; }
+
+    /** Read up to size bytes from offset. Returns the quantity read; less than size at EOF or error. */
+    size_t ReadAt(char* buf, size_t size, uint64_t offset) const;
+};
+
+/**
+ * emercoin: lock-free cache of files open for reading, so there is no open/close per each small read.
+ * A file has the only slot: its number modulo SLOTS, so neighbour files never evict each other.
+ * A slot in use is never evicted: the reader which needs it for another file opens own one.
+ * An unused file stays open, until somebody needs its slot.
+ */
+class FlatFileCache
+{
+private:
+    static const unsigned int SLOTS = 16;
+    FlatFileSeq (*const m_seq)(); // called only to open a file: it builds the path
+    std::atomic<FlatFileSlot> m_slots[SLOTS];
+
+public:
+    explicit FlatFileCache(FlatFileSeq (*seq)());
+    ~FlatFileCache() { CloseUnused(); }
+    FlatFileCache(const FlatFileCache&) = delete;
+    FlatFileCache& operator=(const FlatFileCache&) = delete;
+
+    /** Get the file for reading; IsNull() on error. */
+    FlatFileHandle Open(const FlatFilePos& pos);
+
+    /** Close all files which have no readers, e.g. before the files are removed. */
+    void CloseUnused();
+};
+
+/**
+ * emercoin: input stream over a FlatFileHandle, with its own position and buffer.
  * The buffer lives as long as the reader, so data appended to the file is never missed.
  */
 class FlatFileReader
 {
 private:
-    const std::shared_ptr<const FlatFileHandle> m_handle;
+    const FlatFileHandle m_handle;
     const int m_type;
     const int m_version;
     uint64_t m_pos;         // file offset of the next byte to read
@@ -137,12 +172,12 @@ private:
     char m_buf[4096];       // header and usual tx fit into a single read
 
 public:
-    FlatFileReader(std::shared_ptr<const FlatFileHandle> handle, uint64_t pos, int type, int version) :
+    FlatFileReader(FlatFileHandle handle, uint64_t pos, int type, int version) :
         m_handle(std::move(handle)), m_type(type), m_version(version), m_pos(pos) {}
     FlatFileReader(const FlatFileReader&) = delete;
     FlatFileReader& operator=(const FlatFileReader&) = delete;
 
-    bool IsNull() const { return m_handle == nullptr; }
+    bool IsNull() const { return m_handle.IsNull(); }
     int GetType() const { return m_type; }
     int GetVersion() const { return m_version; }
 

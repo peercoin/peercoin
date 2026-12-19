@@ -8,6 +8,10 @@
 #include <test/setup_common.h>
 #include <util/system.h>
 
+#include <atomic>
+#include <thread>
+#include <vector>
+
 #include <boost/test/unit_test.hpp>
 
 BOOST_FIXTURE_TEST_SUITE(flatfile_tests, BasicTestingSetup)
@@ -124,28 +128,35 @@ BOOST_AUTO_TEST_CASE(flatfile_flush)
 }
 
 // emercoin: shared read-only handles
+static FlatFileSeq SharedSeq() { return FlatFileSeq(GetDataDir(), "s", 16 * 1024); }
+
+// File n holds numbers n * 10000 + i; 3000 numbers do not fit into the reader's buffer
+static void WriteSharedFiles(int files)
+{
+    for (int n = 0; n < files; n++) {
+        CAutoFile file(SharedSeq().Open(FlatFilePos(n, 0)), SER_DISK, CLIENT_VERSION);
+        for (uint32_t i = 0; i < 3000; i++) file << (uint32_t)(n * 10000 + i);
+    }
+}
+
 BOOST_AUTO_TEST_CASE(flatfile_shared_reader)
 {
-    FlatFileSeq seq(GetDataDir(), "s", 16 * 1024);
+    FlatFileCache cache(SharedSeq);
 
-    BOOST_CHECK(seq.OpenShared(FlatFilePos()) == nullptr);
-    BOOST_CHECK(seq.OpenShared(FlatFilePos(0, 0)) == nullptr); // no such file
+    BOOST_CHECK(cache.Open(FlatFilePos()).IsNull());
+    BOOST_CHECK(cache.Open(FlatFilePos(0, 0)).IsNull()); // no such file
     {
-        FlatFileReader reader(nullptr, 0, SER_DISK, CLIENT_VERSION);
+        FlatFileReader reader(FlatFileHandle(), 0, SER_DISK, CLIENT_VERSION);
         uint32_t v;
         BOOST_CHECK(reader.IsNull());
         BOOST_CHECK_THROW(reader >> v, std::ios_base::failure);
     }
 
-    // More files than may stay open; 3000 numbers do not fit into the reader's buffer
-    const int files = 40;
-    for (int n = 0; n < files; n++) {
-        CAutoFile file(seq.Open(FlatFilePos(n, 0)), SER_DISK, CLIENT_VERSION);
-        for (uint32_t i = 0; i < 3000; i++) file << (uint32_t)(n * 10000 + i);
-    }
+    const int files = 40; // more than the cache keeps open
+    WriteSharedFiles(files);
     for (int pass = 0; pass < 2; pass++) {
         for (int n = 0; n < files; n++) {
-            FlatFileReader reader(seq.OpenShared(FlatFilePos(n, 0)), 8, SER_DISK, CLIENT_VERSION);
+            FlatFileReader reader(cache.Open(FlatFilePos(n, 0)), 8, SER_DISK, CLIENT_VERSION);
             uint32_t v;
             for (uint32_t i = 2; i < 3000; i++) {
                 reader >> v;
@@ -155,27 +166,61 @@ BOOST_AUTO_TEST_CASE(flatfile_shared_reader)
         }
     }
 
-    // Two readers of one handle do not disturb each other
-    auto handle = seq.OpenShared(FlatFilePos(1, 0));
-    FlatFileReader r1(handle, 0, SER_DISK, CLIENT_VERSION), r2(handle, 0, SER_DISK, CLIENT_VERSION);
-    uint32_t v1, v2;
-    r1.ignore(2000 * 4);
-    r1 >> v1; r2 >> v2;
-    BOOST_CHECK_EQUAL(v1, 12000U);
-    BOOST_CHECK_EQUAL(v2, 10000U);
-    r1 >> v1; r2 >> v2;
-    BOOST_CHECK_EQUAL(v1, 12001U);
-    BOOST_CHECK_EQUAL(v2, 10001U);
+    uint32_t v1, v2, v3;
+    {
+        // Two readers of one file do not disturb each other; file 17 needs the slot they use
+        FlatFileReader r1(cache.Open(FlatFilePos(1, 0)), 0, SER_DISK, CLIENT_VERSION);
+        FlatFileReader r2(cache.Open(FlatFilePos(1, 0)), 0, SER_DISK, CLIENT_VERSION);
+        FlatFileReader r3(cache.Open(FlatFilePos(17, 0)), 0, SER_DISK, CLIENT_VERSION);
+        cache.CloseUnused(); // these files are in use
+        r1.ignore(2000 * 4);
+        r1 >> v1; r2 >> v2; r3 >> v3;
+        BOOST_CHECK_EQUAL(v1, 12000U);
+        BOOST_CHECK_EQUAL(v2, 10000U);
+        BOOST_CHECK_EQUAL(v3, 170000U);
+        r1 >> v1; r2 >> v2; r3 >> v3;
+        BOOST_CHECK_EQUAL(v1, 12001U);
+        BOOST_CHECK_EQUAL(v2, 10001U);
+        BOOST_CHECK_EQUAL(v3, 170001U);
+    }
 
     // Data overwritten and appended after the file was opened is visible
     {
-        CAutoFile file(seq.Open(FlatFilePos(1, 2999 * 4)), SER_DISK, CLIENT_VERSION);
+        CAutoFile file(SharedSeq().Open(FlatFilePos(1, 2999 * 4)), SER_DISK, CLIENT_VERSION);
         file << (uint32_t)77 << (uint32_t)88;
     }
-    FlatFileReader r3(seq.OpenShared(FlatFilePos(1, 0)), 2999 * 4, SER_DISK, CLIENT_VERSION);
-    r3 >> v1 >> v2;
+    FlatFileReader r4(cache.Open(FlatFilePos(1, 0)), 2999 * 4, SER_DISK, CLIENT_VERSION);
+    r4 >> v1 >> v2;
     BOOST_CHECK_EQUAL(v1, 77U);
     BOOST_CHECK_EQUAL(v2, 88U);
+}
+
+BOOST_AUTO_TEST_CASE(flatfile_shared_threads)
+{
+    // Threads fight for two slots, so files are evicted all the time
+    const int files = 40;
+    WriteSharedFiles(files);
+    FlatFileCache cache(SharedSeq);
+    std::atomic<int> errors{0};
+    std::vector<std::thread> threads;
+    for (uint32_t t = 0; t < 8; t++) {
+        threads.emplace_back([&cache, &errors, t] {
+            uint32_t rnd = t + 1;
+            for (int k = 0; k < 20000; k++) {
+                rnd = rnd * 1664525 + 1013904223;
+                const uint32_t n = (rnd >> 28) % 3 * 16 + (rnd >> 27 & 1), i = (rnd >> 8) % 3000;
+                uint32_t v = 0;
+                try {
+                    FlatFileReader reader(cache.Open(FlatFilePos(n, 0)), i * 4, SER_DISK, CLIENT_VERSION);
+                    reader >> v;
+                } catch (const std::exception&) {
+                }
+                if (v != n * 10000 + i) errors++;
+            }
+        });
+    }
+    for (auto& thread : threads) thread.join();
+    BOOST_CHECK_EQUAL(errors, 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

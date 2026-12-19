@@ -4193,8 +4193,10 @@ FILE* OpenBlockFile(const FlatFilePos &pos, bool fReadOnly) {
     return BlockFileSeq().Open(pos, fReadOnly);
 }
 
-std::shared_ptr<const FlatFileHandle> OpenBlockFileShared(const FlatFilePos &pos) {
-    return BlockFileSeq().OpenShared(pos);
+static FlatFileCache g_block_files(BlockFileSeq);
+
+FlatFileHandle OpenBlockFileShared(const FlatFilePos &pos) {
+    return g_block_files.Open(pos);
 }
 
 /** Open an undo file (rev?????.dat) */
@@ -4750,6 +4752,7 @@ void UnloadBlockIndex()
     setDirtyBlockIndex.clear();
     setDirtyFileInfo.clear();
     fHavePruned = false;
+    g_block_files.CloseUnused(); // emercoin: unit tests change the datadir
 
     ::ChainstateActive().UnloadBlockIndex();
 }

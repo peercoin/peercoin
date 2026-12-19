@@ -6,17 +6,17 @@
 #include <algorithm>
 #include <cerrno>
 #include <ios>
-#include <list>
 #include <stdexcept>
 #include <string.h>
 
 #ifndef WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
+#include <compat.h>
 #include <flatfile.h>
 #include <logging.h>
-#include <sync.h>
 #include <tinyformat.h>
 #include <util/system.h>
 
@@ -64,73 +64,118 @@ FILE* FlatFileSeq::Open(const FlatFilePos& pos, bool read_only)
     return file;
 }
 
-size_t FlatFileHandle::ReadAt(char* buf, size_t size, uint64_t offset) const
+// emercoin: system calls for read-only files. Returns -1 on error.
+static int32_t OpenToRead(const fs::path& path)
 {
 #ifdef WIN32
-    // The handle has a single owner here, see OpenShared()
-    if (_fseeki64(m_file, offset, SEEK_SET)) return 0;
-    return fread(buf, 1, size, m_file);
+    // Like in fopen(), others may write the file; the node truncates it while it is open here
+    HANDLE h = CreateFileW(path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    return (int32_t)(intptr_t)h; // INVALID_HANDLE_VALUE is -1
 #else
-    size_t done = 0;
-    while (done < size) {
-        ssize_t n = pread(fileno(m_file), buf + done, size - done, offset + done);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        done += n;
-    }
-    return done;
+    return open(path.string().c_str(), O_RDONLY | O_CLOEXEC);
 #endif
 }
 
-std::shared_ptr<const FlatFileHandle> FlatFileSeq::OpenShared(const FlatFilePos& pos) const
+static void CloseToRead(int32_t fd)
+{
+#ifdef WIN32
+    CloseHandle((HANDLE)(intptr_t)fd);
+#else
+    close(fd);
+#endif
+}
+
+size_t FlatFileHandle::ReadAt(char* buf, size_t size, uint64_t offset) const
+{
+    // The position in the file is not used, since the file is shared by threads
+    size_t done = 0;
+    while (done < size) {
+#ifdef WIN32
+        OVERLAPPED ov = {};
+        ov.Offset = (DWORD)(offset + done);
+        ov.OffsetHigh = (DWORD)((offset + done) >> 32);
+        DWORD n = 0;
+        if (!ReadFile((HANDLE)(intptr_t)m_fd, buf + done, (DWORD)(size - done), &n, &ov) || n == 0) break;
+#else
+        ssize_t n = pread(m_fd, buf + done, size - done, offset + done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+#endif
+        done += n;
+    }
+    return done;
+}
+
+FlatFileHandle::~FlatFileHandle()
+{
+    if (m_slot) {
+        // Nobody replaces the file in the slot, until links is 0
+        FlatFileSlot cur = m_slot->load(), next;
+        do {
+            next = cur;
+            next.links--;
+        } while (!m_slot->compare_exchange_weak(cur, next));
+    } else if (m_fd != -1) {
+        CloseToRead(m_fd);
+    }
+}
+
+FlatFileCache::FlatFileCache(FlatFileSeq (*seq)()) : m_seq(seq)
+{
+    for (auto& slot : m_slots) slot.store(FlatFileSlot{0, 0, 0});
+}
+
+FlatFileHandle FlatFileCache::Open(const FlatFilePos& pos)
 {
     if (pos.IsNull()) {
-        return nullptr;
+        return FlatFileHandle();
     }
-#ifndef WIN32
-    struct Entry {
-        fs::path dir;
-        std::string prefix;
-        int file_no;
-        std::shared_ptr<const FlatFileHandle> handle;
-    };
-    static const size_t MAX_OPEN = 16;
-    static Mutex cs_open;
-    static std::list<Entry> open_files; // most recently used first
+    const uint32_t file = pos.nFile;
+    std::atomic<FlatFileSlot>& slot = m_slots[file % SLOTS];
 
-    LOCK(cs_open);
-    for (auto it = open_files.begin(); it != open_files.end(); ++it) {
-        if (it->file_no == pos.nFile && it->prefix == m_prefix && it->dir.native() == m_dir.native()) {
-            open_files.splice(open_files.begin(), open_files, it);
-            return it->handle;
+    FlatFileSlot cur = slot.load();
+    while (cur.fd && cur.file == file) {
+        FlatFileSlot next = cur;
+        next.links++;
+        if (slot.compare_exchange_weak(cur, next)) return FlatFileHandle(cur.fd, &slot);
+    }
+
+    const fs::path path = m_seq().FileName(pos);
+    const int32_t fd = OpenToRead(path);
+    if (fd == -1) {
+        LogPrintf("Unable to open file %s\n", path.string());
+        return FlatFileHandle();
+    }
+    cur = slot.load(); // open() is slow, the slot may have changed
+    const FlatFileSlot next{fd, file, 1};
+    // fd is 0, if the node was started with closed stdin; such a file is not cached
+    if (cur.links == 0 && fd != 0 && next.file == file && slot.compare_exchange_strong(cur, next)) {
+        if (cur.fd) CloseToRead(cur.fd);
+        return FlatFileHandle(fd, &slot);
+    }
+    return FlatFileHandle(fd); // the slot is in use, or another thread was faster
+}
+
+void FlatFileCache::CloseUnused()
+{
+    for (auto& slot : m_slots) {
+        FlatFileSlot cur = slot.load();
+        if (cur.fd && cur.links == 0 && slot.compare_exchange_strong(cur, FlatFileSlot{0, 0, 0})) {
+            CloseToRead(cur.fd);
         }
     }
-#endif
-    fs::path path = FileName(pos);
-    FILE* file = fsbridge::fopen(path, "rb");
-    if (!file) {
-        LogPrintf("Unable to open file %s\n", path.string());
-        return nullptr;
-    }
-    auto handle = std::make_shared<const FlatFileHandle>(file);
-#ifndef WIN32
-    open_files.push_front(Entry{m_dir, m_prefix, pos.nFile, handle});
-    if (open_files.size() > MAX_OPEN) {
-        open_files.pop_back(); // closed when its last reader ends
-    }
-#endif
-    return handle;
 }
 
 void FlatFileReader::read(char* dst, size_t size)
 {
-    if (!m_handle) {
-        throw std::ios_base::failure("FlatFileReader::read: file handle is nullptr");
+    if (m_handle.IsNull()) {
+        throw std::ios_base::failure("FlatFileReader::read: no file");
     }
     while (size > 0) {
         if (m_pos < m_buf_pos || m_pos >= m_buf_pos + m_buf_len) {
             m_buf_pos = m_pos;
-            m_buf_len = m_handle->ReadAt(m_buf, sizeof(m_buf), m_pos);
+            m_buf_len = m_handle.ReadAt(m_buf, sizeof(m_buf), m_pos);
             if (m_buf_len == 0) {
                 throw std::ios_base::failure("FlatFileReader::read: end of file or read error");
             }
