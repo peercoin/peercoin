@@ -1466,6 +1466,10 @@ void CWallet::BlockDisconnected(const CBlock& block) {
     for (const CTransactionRef& ptx : block.vtx) {
         SyncTransaction(ptx, CWalletTx::Status::UNCONFIRMED, {} /* block hash */, 0 /* position in block */);
     }
+
+    // emercoin: inputs of an orphaned coinstake are available again, so make
+    // CreateCoinStake() reload its cached coin set now, not in ~3 hours
+    m_nCommitCnt++;
 }
 
 void CWallet::UpdatedBlockTip()

@@ -558,7 +558,9 @@ BOOST_FIXTURE_TEST_CASE(orphaned_coinstake_releases_inputs, ListCoinsTestingSetu
     BOOST_CHECK_EQUAL(balance(), balance_before - stake_prev->vout[0].nValue);
 
     // 2. Reorg: our block is disconnected
+    const uint32_t commit_cnt = wallet->m_nCommitCnt;
     wallet->BlockDisconnected(block);
+    BOOST_CHECK(wallet->m_nCommitCnt != commit_cnt); // the minter must reload its coins
     BOOST_CHECK(!is_spent());
     BOOST_CHECK_EQUAL(balance(), balance_before);
 
