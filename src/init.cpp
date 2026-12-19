@@ -30,7 +30,6 @@
 #include <net_processing.h>
 #include <netbase.h>
 #include <policy/feerate.h>
-#include <policy/fees.h>
 #include <policy/policy.h>
 #include <policy/settings.h>
 #include <rpc/blockchain.h>
@@ -228,9 +227,6 @@ void Shutdown(InitInterfaces& interfaces)
     if (::mempool.IsLoaded() && gArgs.GetArg("-persistmempool", DEFAULT_PERSIST_MEMPOOL)) {
         DumpMempool(::mempool);
     }
-
-    // emercoin: fee_estimates.dat is not saved: fees are fixed (CFeeRate::GetFee()),
-    // so fee estimates never affect any amount.
 
     // FlushStateToDisk generates a ChainStateFlushed callback, which we should avoid missing
     //
@@ -1748,8 +1744,6 @@ bool AppInitMain(InitInterfaces& interfaces)
         LogPrintf("Shutdown requested. Exiting.\n");
         return false;
     }
-
-    // emercoin: fee_estimates.dat is not loaded, see Shutdown()
 
     // ********************************************************* Step 8: start indexers
     if (gArgs.GetBoolArg("-txindex", DEFAULT_TXINDEX)) {

@@ -6,7 +6,6 @@
 #define BITCOIN_WALLET_COINCONTROL_H
 
 #include <policy/feerate.h>
-#include <policy/fees.h>
 #include <primitives/transaction.h>
 #include <wallet/wallet.h>
 
@@ -31,14 +30,10 @@ public:
     bool fOverrideFeeRate;
     //! Override the wallet's m_pay_tx_fee if set
     boost::optional<CFeeRate> m_feerate;
-    //! Override the default confirmation target if set
-    boost::optional<unsigned int> m_confirm_target;
     //! Avoid partial use of funds sent to a given address
     bool m_avoid_partial_spends;
     //! Forbids inclusion of dirty (previously used) addresses
     bool m_avoid_address_reuse;
-    //! Fee estimation mode to control arguments to estimateSmartFee
-    FeeEstimateMode m_fee_mode;
     //! Minimum chain depth value for coin availability
     int m_min_depth = DEFAULT_MIN_DEPTH;
     //! Maximum chain depth value for coin availability

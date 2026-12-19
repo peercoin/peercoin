@@ -110,7 +110,6 @@ BASE_SCRIPTS = [
     'feature_abortnode.py',
     # vv Tests less than 30s vv
     'wallet_keypool_topup.py',
-    'feature_fee_estimation.py',
     'interface_zmq.py',
     'interface_bitcoin_cli.py',
     'mempool_resurrect.py',
@@ -159,6 +158,7 @@ BASE_SCRIPTS = [
     'p2p_emercoin_format.py',
     'p2p_emercoin07.py',
     'feature_names.py',
+    'wallet_fixed_fee.py',
     'feature_pos_minting.py',
     'feature_v10_activation.py',
     'feature_auxpow.py',
@@ -203,7 +203,6 @@ BASE_SCRIPTS = [
     'feature_cltv.py',
     'rpc_uptime.py',
     'wallet_resendwallettransactions.py',
-    'wallet_fallbackfee.py',
     'feature_minchainwork.py',
     'rpc_getblockstats.py',
     'wallet_create_tx.py',
@@ -248,8 +247,6 @@ EMERCOIN_NOT_APPLICABLE = {
     'wallet_bumpfee_totalfee_deprecation.py': 'no bumpfee / RBF (-walletrbf removed)',
     'p2p_node_network_limited.py': 'pruning disabled (-prune removed)',
     'feature_pruning.py': 'pruning disabled (-prune removed)',
-    'feature_fee_estimation.py': 'flat fees: CFeeRate::GetFeePerK() is the same for every tx',
-    'wallet_fallbackfee.py': 'flat wallet fee: -fallbackfee is never used',
     'p2p_feefilter.py': 'received feefilters are ignored under flat fees (3682a88f15)',
     'feature_versionbits_warning.py': 'versionbits warnings removed',
 }

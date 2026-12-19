@@ -122,7 +122,6 @@ BITCOIN_TESTS =\
   test/net_tests.cpp \
   test/netbase_tests.cpp \
   test/pmt_tests.cpp \
-  test/policyestimator_tests.cpp \
   test/pow_tests.cpp \
   test/prevector_tests.cpp \
   test/raii_event_tests.cpp \
@@ -360,7 +359,6 @@ EMERCOIN_TODO_TESTS += test/key_tests.cpp                 # Bitcoin addresses
 EMERCOIN_TODO_TESTS += test/mempool_tests.cpp             # rolling minimum fee rate; Emercoin fees are flat
 EMERCOIN_TODO_TESTS += test/merkleblock_tests.cpp         # Bitcoin block hex
 EMERCOIN_TODO_TESTS += test/miner_tests.cpp               # Bitcoin nonces, subsidy and fees: needs a rewrite
-EMERCOIN_TODO_TESTS += test/policyestimator_tests.cpp     # fee estimation does not apply to flat fees
 EMERCOIN_TODO_TESTS += test/rpc_tests.cpp                 # Bitcoin tx hex and addresses
 EMERCOIN_TODO_TESTS += test/script_tests.cpp              # script_tests.json built from Bitcoin txs: regenerate
 EMERCOIN_TODO_TESTS += test/sighash_tests.cpp             # sighash.json: Bitcoin tx format: regenerate
