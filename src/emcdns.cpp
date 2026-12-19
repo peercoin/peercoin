@@ -1012,6 +1012,10 @@ void EmcDns::Answer_ALL(uint16_t qtype, char *buf) {
         tokens[i] = tmp;
       }
       // Apply entropy - random 16-bit value from bytes [0..512] of I/O buffer (1K)
+      // The offset may be beyond the current packet, on purpose: there are remains of
+      // previous packets, so the receiver can't tell from the answer what was mixed in.
+      // Do not limit the offset by the packet length, and do not clear the buffer.
+      // rands[0] is not used in the shuffle above, so the answer does not disclose it.
       rc4ok_addentropy(((uint16_t*)m_buf)[(uint8_t)rands[0]]);
   }
 

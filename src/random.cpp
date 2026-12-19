@@ -692,6 +692,16 @@ static void ProcRand(unsigned char* out, int num, RNGLevel level)
 // Entropy mixer
 // Adds 16-bit physical entropy value [x] to rc4ok context.
 // Lock-free: works even while another thread holds the context.
+//
+// Callers pass values they already have at hand: no system calls just for entropy.
+// Entropy is added drop by drop, so a deliberate flood can't degenerate the state:
+// - S-block is out of reach, and always remains a permutation;
+// - only the high half of j32 changes. However many values come between two output
+//   bytes, they all land in the same 16 bits, and the excess "spills over the edge";
+// - for a given [x] this is a reversible step (ROL, then addition mod 2^16), so
+//   different states remain different: known or chosen values do not reduce entropy;
+// - PRNG rotates j32 by 1 bit per output byte, so the added bits reach the index
+//   (low byte of j32) gradually.
 void rc4ok_addentropy(uint16_t x) {
     rc4ok *ctx = rc4ok_ptr(rc4ok_word.load(std::memory_order_relaxed));
     if(ctx == NULL)
