@@ -333,6 +333,10 @@ bool OutputGroup::EligibleForSpending(const CoinEligibilityFilter& eligibility_f
 
 // ------------ Emercoin DP-selector
 // Select coins subset with dynamic programming (exclusive Emercoin feature from olegarch)
+// Looks for a subset whose sum covers the target with less than TX_DP_AMOUNT
+// over, so the transaction needs no change output. If there is none, takes
+// the smallest overshoot found. Returns false if the caller must fall back
+// to the classic algorithms: not enough coins, or target above -maxdp.
 bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, std::set<CInputCoin>& setCoinsRet, CAmount& nValueRet) {
     // Use (myconf=1, theirconf=3, ChanLen=unlim) filter policy
     const int nConfMine   = 1;
@@ -343,7 +347,8 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
     if(vCoins.empty())
         return false;
 
-    // UTXO, contains minimal value, largest than target
+    // Smallest UTXO not below target + MIN_CHANGE: used alone when the
+    // smaller ones are not enough.
     // Initially set a fake input ref, will be updated within filter loop
     CInputCoin coinLowestLarger(vCoins[0].GetInputCoin());
     coinLowestLarger.effective_value = std::numeric_limits<CAmount>::max();
@@ -354,8 +359,8 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
     vValue.reserve(vCoins.size());
     CAmount nTotalLower = 0;
 
-    // Shuffle/sort
-    // We need sort non-filtered, sice during copy to vValue depth is lost
+    // Shuffle (default), or sort by depth with -sortir=1.
+    // Sort before filtering, since depth is lost during copy to vValue
     static int sortir = -1;
     if(sortir < 0)
        sortir = gArgs.GetArg("-sortir", 0);
@@ -373,8 +378,9 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
     } // switch
 
 
-    // Copy/filter coins
-    // Namecoin inputs removed above, within SelectCoins()
+    // Copy/filter coins: confirmations as above; coins below target + MIN_CHANGE
+    // go to vValue for DP, larger ones only compete for coinLowestLarger.
+    // Name inputs are removed by the caller, within SelectCoins()
     for(const COutput &output : vCoins)
     {
         if (!output.fSpendable)
@@ -427,8 +433,27 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
 
     // If possible, solve subset sum by dynamic programming
     // Added by olegarch
+    //
+    // dp[] is indexed by sum in TX_DP_AMOUNT units, from 0 to dp_tgt; each
+    // cell is int32:
+    //   >= 0: the sum is reachable. Bits 0..7 hold the fraction of
+    //         TX_DP_AMOUNT of the sum, bits 8..30 the index in vValue of the
+    //         UTXO which reached it first. A cell is written only once, so
+    //         walking back from a cell (subtract that UTXO, with carry from
+    //         the fraction) gives the subset.
+    //   <  0: not reachable; ~dp[i] is the nearest reachable sum below, so
+    //         the scan jumps over the gaps.
+    // dp[dp_tgt + 1] = 0 is the barrier for gap filling.
+    // Each UTXO is applied scanning from the top down, as in 0/1 knapsack,
+    // so it is used once. "carma" limits the scan: +2 for a new reachable
+    // sum, -1 for a sum already known. When a UTXO adds nothing new (e.g. all
+    // coins are whole cents and the target is not), the scan stops early.
+    // The target is rounded to the nearest unit (tgt_shift = -1 if rounded
+    // up); the fraction is checked when the target cell is reached. If rounded
+    // up, the cell below is checked too, after the scan.
 
-    // Maximal DP array size. Default=0.5G (12,800EMC)
+    // Maximal DP array length in TX_DP_AMOUNT units. Default 128M cells of
+    // 4 bytes = 512MB, for targets up to 12,800 EMC; larger ones skip DP
     static uint32_t nMaxDP = 0;
     if(nMaxDP == 0)
         nMaxDP = gArgs.GetArg("-maxdp", 128 * 1024 * 1024);
@@ -438,13 +463,13 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
     uint32_t dp_tgt = nTargetValue / TX_DP_AMOUNT - tgt_shift;
     if(dp_tgt < nMaxDP && (dp = (int32_t *)malloc((dp_tgt + 2) * sizeof(int32_t))) != NULL) {
         memset(dp, ~0, (dp_tgt + 1) * sizeof(int32_t));
-        dp[dp_tgt + 1] = dp[0] = 0; // Zero CENTs can be reached anyway, and set right barrier
+        dp[dp_tgt + 1] = dp[0] = 0; // Zero sum is reachable anyway, and set right barrier
 
+        // Smallest sum above dp_tgt seen, and its cell value (not stored in dp[])
         uint32_t min_over_sum  = ~0, min_over_txrem;
 
         // Apply UTXOs to DP array, until exact sum will be found
         for(int32_t utxo_no = 0;  dp[dp_tgt] < 0 && utxo_no < (int32_t)vValue.size(); utxo_no++) {
-            int32_t saved_tgt = dp[dp_tgt]; // Saved for possible revert, if problem in fraction of TX_DP_AMOUNT
             uint32_t offset = vValue[utxo_no].effective_value / TX_DP_AMOUNT;
             int      remain = vValue[utxo_no].effective_value % TX_DP_AMOUNT;
             int ndx = dp_tgt + 1;
@@ -475,15 +500,27 @@ bool SelectCoinsDP(std::vector<COutput>& vCoins, const CAmount& nTargetValue, st
                     }
             } while(ndx != 0 && carma > 0);
             if(dp[dp_tgt] >= 0 && (carma = (int)(uint8_t)dp[dp_tgt] - nTargetValue % TX_DP_AMOUNT) && (carma ^ tgt_shift) < 0)
-                dp[dp_tgt] = saved_tgt; // Rollback target, if subcent fraction is not enough/over
+                // Rollback target: sum is below target, or more than one unit over it.
+                // The cell becomes a gap again, pointing to the nearest reachable sum
+                // below, including the ones this UTXO has just added. dp_tgt > 0 here:
+                // dp[0] is always reachable, so for dp_tgt == 0 the loop never runs.
+                dp[dp_tgt] = dp[dp_tgt - 1] < 0 ? dp[dp_tgt - 1] : ~(int32_t)(dp_tgt - 1);
         } // for
 
-        if(dp[dp_tgt] >= 0) // Found exactly sum without payback
+        // emercoin: target rounded up, but the unit below may already cover it,
+        // with a smaller overshoot: its sum is floor * TX_DP_AMOUNT + fraction.
+        // Only reads dp[], so the summation above is not affected.
+        if(tgt_shift && dp_tgt > 1 && dp[dp_tgt - 1] >= 0
+           && (uint8_t)dp[dp_tgt - 1] >= nTargetValue % TX_DP_AMOUNT)
+            min_over_txrem = dp[min_over_sum = dp_tgt - 1];
+        else
+        if(dp[dp_tgt] >= 0) // Target found: less than one TX_DP_AMOUNT over, no change needed
             min_over_txrem = dp[min_over_sum = dp_tgt];
         else
             if(min_over_sum == (uint32_t)~0)   // Special case: Total bal > nTargetValue, but dp_bal is still less
                 min_over_sum = 0;       // So, skip DP, use the original stochastic algo
 
+        // Walk back from the found sum, collecting the subset
         while(min_over_sum) {
             uint32_t utxo_no = min_over_txrem >> 8;
             uint8_t  remain  = min_over_txrem;

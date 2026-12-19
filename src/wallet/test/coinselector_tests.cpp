@@ -601,4 +601,412 @@ BOOST_AUTO_TEST_CASE(SelectCoins_test)
     }
 }
 
+// emercoin: tests for SelectCoinsDP(), the dynamic programming coin selector.
+// SelectCoinsDP() shuffles the coins itself, so each case with a unique answer
+// is run RUN_TESTS times to cover different orders.
+
+static bool dp_select(CAmount target, CoinSet& set, CAmount& value)
+{
+    std::vector<COutput> coins = vCoins;
+    bool ok = SelectCoinsDP(coins, target, set, value);
+    if (ok) {
+        CAmount sum = 0;
+        for (const CInputCoin& coin : set)
+            sum += coin.effective_value;
+        BOOST_CHECK_EQUAL(sum, value);
+        BOOST_CHECK_GE(value, target);
+    }
+    return ok;
+}
+
+// Amounts of the coins in the set, sorted.
+static std::vector<CAmount> dp_amounts(const CoinSet& set)
+{
+    std::vector<CAmount> ret;
+    for (const CInputCoin& coin : set)
+        ret.push_back(coin.effective_value);
+    std::sort(ret.begin(), ret.end());
+    return ret;
+}
+
+static void dp_check(CAmount target, std::vector<CAmount> expected)
+{
+    std::sort(expected.begin(), expected.end());
+    for (int i = 0; i < RUN_TESTS; i++) {
+        CoinSet set;
+        CAmount value;
+        BOOST_REQUIRE(dp_select(target, set, value));
+        BOOST_CHECK(dp_amounts(set) == expected);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(dp_shortcuts)
+{
+    LOCK(testWallet.cs_wallet);
+    CoinSet set;
+    CAmount value;
+
+    // No coins
+    empty_wallet();
+    BOOST_CHECK(!dp_select(COIN, set, value));
+
+    // A coin equal to the target is taken alone
+    add_coin(1 * COIN);
+    add_coin(2 * COIN);
+    add_coin(3 * COIN);
+    dp_check(2 * COIN, {2 * COIN});
+
+    // All the coins below target + MIN_CHANGE sum up to the target exactly
+    empty_wallet();
+    add_coin(1 * COIN);
+    add_coin(2 * COIN);
+    add_coin(10 * COIN);
+    dp_check(3 * COIN, {1 * COIN, 2 * COIN});
+
+    // The small coins are not enough: the smallest coin above target + MIN_CHANGE
+    add_coin(20 * COIN);
+    dp_check(4 * COIN, {10 * COIN});
+
+    // The small coins are not enough, and there is no large coin
+    empty_wallet();
+    add_coin(1 * COIN);
+    add_coin(2 * COIN);
+    BOOST_CHECK(!dp_select(4 * COIN, set, value));
+
+    // Coins received from others need 3 confirmations, our own change needs 1
+    empty_wallet();
+    add_coin(5 * COIN, 2);
+    BOOST_CHECK(!dp_select(5 * COIN, set, value));
+    add_coin(5 * COIN, 1, true);
+    dp_check(5 * COIN, {5 * COIN});
+}
+
+BOOST_AUTO_TEST_CASE(dp_exact_subset)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // 15 = 3 + 5 + 7 is the only exact subset; 100 is far above the target
+    empty_wallet();
+    add_coin(3 * COIN);
+    add_coin(5 * COIN);
+    add_coin(7 * COIN);
+    add_coin(11 * COIN);
+    add_coin(100 * COIN);
+    dp_check(15 * COIN, {3 * COIN, 5 * COIN, 7 * COIN});
+
+    // Many small coins: an exact subset is always found
+    empty_wallet();
+    for (int i = 1; i <= 40; i++)
+        add_coin(i * 7 * CENT);
+    for (int i = 0; i < RUN_TESTS; i++) {
+        CoinSet set;
+        CAmount value;
+        BOOST_REQUIRE(dp_select(333 * 7 * CENT, set, value));
+        BOOST_CHECK_EQUAL(value, 333 * 7 * CENT);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(dp_subcent)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // Carry from the fractions of TX_DP_AMOUNT: 60 + 70 = 130 adds one unit
+    empty_wallet();
+    add_coin(1000060);
+    add_coin(2000070);
+    add_coin(4000000);
+    dp_check(3000130, {1000060, 2000070});
+
+    // Target fraction <= TX_DP_AMOUNT / 2 rounds down: a sum with a larger
+    // fraction in the same unit is accepted, overshoot below one unit
+    empty_wallet();
+    add_coin(1000037);
+    add_coin(2000040);
+    add_coin(4000000);
+    dp_check(3000050, {1000037, 2000040});
+
+    // 1000010 + 2000010 reaches the target unit, but its fraction 20 is less
+    // than 40: the target is rolled back, and 3000045 is taken instead
+    empty_wallet();
+    add_coin(1000010);
+    add_coin(2000010);
+    add_coin(3000045);
+    dp_check(3000040, {3000045});
+}
+
+BOOST_AUTO_TEST_CASE(dp_overshoot)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // No exact subset for 7: the smallest sum above it is 2 + 6.5
+    empty_wallet();
+    add_coin(2 * COIN);
+    add_coin(4 * COIN);
+    add_coin(6 * COIN + COIN / 2);
+    dp_check(7 * COIN, {2 * COIN, 6 * COIN + COIN / 2});
+}
+
+BOOST_AUTO_TEST_CASE(dp_maxdp)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // The target needs more than -maxdp (default 128M) units: DP is skipped,
+    // and the caller falls back to the other algorithms
+    empty_wallet();
+    add_coin(7000 * COIN);
+    add_coin(7000 * COIN);
+    add_coin(7000 * COIN);
+    CoinSet set;
+    CAmount value;
+    BOOST_CHECK(!dp_select(14000 * COIN, set, value));
+}
+
+// Is there a subset with a sum in [target, target + TX_DP_AMOUNT)?
+static bool dp_brute_near(const std::vector<CAmount>& v, CAmount target)
+{
+    // sum[m] is the sum of subset m: m without its lowest bit, plus that coin
+    std::vector<CAmount> sum(1u << v.size());
+    sum[0] = 0;
+    for (unsigned m = 1; m < sum.size(); m++) {
+        sum[m] = sum[m & (m - 1)] + v[__builtin_ctz(m)];
+        if (sum[m] >= target && sum[m] - target < TX_DP_AMOUNT)
+            return true;
+    }
+    return false;
+}
+
+BOOST_AUTO_TEST_CASE(dp_random)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // Random wallets. Coins are whole cents, or have arbitrary fractions of
+    // TX_DP_AMOUNT; targets are whole units of TX_DP_AMOUNT.
+    // When brute force finds a sum within one unit over the target, DP must
+    // find one too, apart from rare misses (about 2% with fractions: the
+    // first fraction kept per unit, and the "carma" cut-off): allow 5%.
+    for (int fractions = 0; fractions < 2; fractions++) {
+        int cases = 0, misses = 0;
+        for (int iter = 0; iter < 1000; iter++) {
+            empty_wallet();
+            std::vector<CAmount> v;
+            int n = 4 + InsecureRandRange(11);
+            CAmount target = 0;
+            for (int i = 0; i < n; i++) {
+                CAmount a = (1 + InsecureRandRange(300)) * CENT;
+                if (fractions)
+                    a += InsecureRandRange(TX_DP_AMOUNT);
+                v.push_back(a);
+                add_coin(a);
+                if (InsecureRandBool())
+                    target += a;
+            }
+            // A subset sum (reachable within one unit), or any amount
+            if (iter & 1)
+                target = (1 + InsecureRandRange(150 * n)) * CENT;
+            target = target / TX_DP_AMOUNT * TX_DP_AMOUNT;
+            if (target == 0)
+                continue;
+            CoinSet set;
+            CAmount value;
+            bool ok = dp_select(target, set, value);
+            if (!dp_brute_near(v, target))
+                continue;
+            cases++;
+            if (!ok || value - target >= TX_DP_AMOUNT)
+                misses++;
+        }
+        BOOST_TEST_MESSAGE("dp_random fractions=" << fractions << ": " << misses << " misses of " << cases);
+        BOOST_CHECK(cases > 100);
+        BOOST_CHECK(misses * 20 <= cases);
+    }
+}
+
+
+// Evil cases for the fractions of TX_DP_AMOUNT: carries, rollbacks, rounding
+// of the target in both directions, the first fraction kept per unit.
+BOOST_AUTO_TEST_CASE(dp_evil_fractions)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // Target fraction 87 > 50 rounds up to unit 30001, but the exact sum
+    // 1000037 + 2000050 = 3000087 is in unit 30000
+    empty_wallet();
+    add_coin(1000037);
+    add_coin(2000050);
+    add_coin(4000013);
+    dp_check(3000087, {1000037, 2000050});
+
+    // The same with the largest fraction: target fraction 99
+    empty_wallet();
+    add_coin(1000049);
+    add_coin(2000050);
+    add_coin(4000013);
+    dp_check(3000099, {1000049, 2000050});
+
+    // Rounded up, and unit 30000 is reached with fraction 60 < 80:
+    // 1000030 + 2000030 is short by 20 and must not be taken
+    empty_wallet();
+    add_coin(1000030);
+    add_coin(2000030);
+    add_coin(500000);
+    dp_check(3000080, {1000030, 2000030, 500000});
+
+    // Fractions one below and exactly at the target fraction, for the largest
+    // target fraction rounded down (50) and the smallest rounded up (51)
+    // (when the short sum is rolled back, nothing covers the target: DP gives
+    // up, and the caller falls back to the other algorithms)
+    for (CAmount t : {50, 51}) {
+        empty_wallet();
+        add_coin(1000000);
+        add_coin(2000000 + t - 1);
+        add_coin(500000);
+        for (int i = 0; i < RUN_TESTS; i++) {
+            CoinSet set;
+            CAmount value;
+            if (dp_select(3000000 + t, set, value))
+                BOOST_CHECK(dp_amounts(set) == std::vector<CAmount>({500000, 1000000, 2000000 + t - 1}));
+        }
+        empty_wallet();
+        add_coin(1000000);
+        add_coin(2000000 + t);
+        add_coin(500000);
+        dp_check(3000000 + t, {1000000, 2000000 + t});
+    }
+
+    // Two coins in the same unit: 2000049 and 2000050. Whichever comes first
+    // keeps the unit (first fraction wins, by design), so 1000000 + 2000050
+    // is found only in some orders. Never short in any order.
+    empty_wallet();
+    add_coin(1000000);
+    add_coin(2000049);
+    add_coin(2000050);
+    for (int i = 0; i < RUN_TESTS; i++) {
+        CoinSet set;
+        CAmount value;
+        BOOST_REQUIRE(dp_select(3000050, set, value));
+    }
+
+    // A carry on every addition: twelve coins of i/10 EMC + 99. A subset of
+    // k coins has fraction 99 * k: six coins worth 3.6 EMC give 3600594
+    // (fraction 94, rounded up, found in the unit below), seven coins worth
+    // 3.6 EMC give 3600693 (in the target unit, 99 over). Both are fine.
+    empty_wallet();
+    for (int i = 1; i <= 12; i++)
+        add_coin(i * COIN / 10 + 99);
+    for (int i = 0; i < RUN_TESTS; i++) {
+        CoinSet set;
+        CAmount value;
+        BOOST_REQUIRE(dp_select(3600594, set, value));
+        BOOST_CHECK_LT(value - 3600594, TX_DP_AMOUNT);
+    }
+
+    // Collision storm: 300 equal coins. Every new coin collides with all the
+    // sums but the top one. Every k coins exactly.
+    for (CAmount v : {33099, 33051, 33050, 33001}) {
+        empty_wallet();
+        for (int i = 0; i < 300; i++)
+            add_coin(v);
+        for (int k = 2; k < 300; k += 17) {
+            CoinSet set;
+            CAmount value;
+            BOOST_REQUIRE(dp_select(k * v, set, value));
+            BOOST_CHECK_EQUAL(value, k * v);
+            BOOST_CHECK_EQUAL(set.size(), (size_t)k);
+        }
+    }
+}
+
+// Random wallets made of the worst fractions, with targets of every fraction,
+// against brute force. A selection is always checked to cover the target and
+// to sum up to the reported value (dp_select). Misses come from the first
+// fraction kept per unit: two subsets in the same unit, the first one has
+// too small a fraction. Measured about 4% rounded down, 8% rounded up;
+// targets in whole units miss much less (dp_random).
+BOOST_AUTO_TEST_CASE(dp_evil_random)
+{
+    LOCK(testWallet.cs_wallet);
+
+    static const CAmount bad_fractions[] = {0, 1, 2, 49, 50, 51, 98, 99};
+    int cases[2] = {0, 0}, misses[2] = {0, 0};
+    for (int iter = 0; iter < 3000; iter++) {
+        empty_wallet();
+        std::vector<CAmount> v;
+        int n = 3 + InsecureRandRange(11);
+        CAmount subset = 0;
+        for (int i = 0; i < n; i++) {
+            CAmount a = (1 + InsecureRandRange(iter & 2 ? 30 : 300)) * CENT;
+            a += iter & 4 ? bad_fractions[InsecureRandRange(8)] : (CAmount)InsecureRandRange(TX_DP_AMOUNT);
+            v.push_back(a);
+            add_coin(a);
+            if (InsecureRandBool())
+                subset += a;
+        }
+        // A subset sum exactly, or a bit below it, or any amount
+        CAmount target;
+        switch (iter % 3) {
+        case 0:  target = subset; break;
+        case 1:  target = subset - InsecureRandRange(TX_DP_AMOUNT); break;
+        default: target = InsecureRandRange(subset + 1); break;
+        }
+        if (target <= 0)
+            continue;
+        CoinSet set;
+        CAmount value;
+        bool ok = dp_select(target, set, value);
+        for (const CInputCoin& coin : set)
+            BOOST_CHECK(std::find(v.begin(), v.end(), coin.effective_value) != v.end());
+        if (!dp_brute_near(v, target))
+            continue;
+        int up = target % TX_DP_AMOUNT > TX_DP_AMOUNT / 2;
+        cases[up]++;
+        if (!ok || value - target >= TX_DP_AMOUNT)
+            misses[up]++;
+    }
+    for (int up = 0; up < 2; up++) {
+        BOOST_TEST_MESSAGE("dp_evil_random rounded " << (up ? "up" : "down") << ": " << misses[up] << " misses of " << cases[up]);
+        BOOST_CHECK(cases[up] > 300);
+        BOOST_CHECK(misses[up] * 100 <= cases[up] * (up ? 15 : 10));
+    }
+}
+
+// Many coins, a subset of random size is the target.
+static int dp_many_misses(bool fractions)
+{
+    int misses = 0;
+    for (int iter = 0; iter < 50; iter++) {
+        empty_wallet();
+        CAmount target = 0;
+        for (int i = 0; i < 200; i++) {
+            CAmount a = (1 + InsecureRandRange(500)) * CENT;
+            if (fractions)
+                a += InsecureRandRange(TX_DP_AMOUNT);
+            add_coin(a);
+            if (InsecureRandRange(10) == 0)
+                target += a;
+        }
+        if (target == 0)
+            continue;
+        CoinSet set;
+        CAmount value;
+        if (!dp_select(target, set, value) || value - target >= TX_DP_AMOUNT)
+            misses++;
+    }
+    BOOST_TEST_MESSAGE("dp_evil_many fractions=" << fractions << ": " << misses << " misses of 50");
+    return misses;
+}
+
+BOOST_AUTO_TEST_CASE(dp_evil_many)
+{
+    LOCK(testWallet.cs_wallet);
+
+    // Whole cents: the sums are dense, DP hits the target
+    BOOST_CHECK(dp_many_misses(false) <= 1);
+    // Fractions and a target with a fraction: the reachable units near the
+    // target form a sparse grid (cents x carries), and "carma" stops each
+    // scan after the collisions near the top, so the grid is filled only in
+    // part. Measured: about 10-15% misses here; with 400 coins 20-30%, and
+    // about 2% with no "carma" limit. A trade-off for speed.
+    BOOST_CHECK(dp_many_misses(true) <= 20);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
