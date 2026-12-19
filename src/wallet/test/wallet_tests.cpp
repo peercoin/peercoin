@@ -513,6 +513,75 @@ static size_t CalculateNestedKeyhashInputSize(bool use_max_sig)
     return (size_t)GetVirtualTransactionInputSize(tx_in);
 }
 
+// emercoin: a coinstake from our minted block that left the main chain must
+// not keep its inputs spent. It can't go back to the mempool, so it stays
+// at depth 0 forever, and its inputs used to vanish from the balance until
+// -zapwallettxes.
+BOOST_FIXTURE_TEST_CASE(orphaned_coinstake_releases_inputs, ListCoinsTestingSetup)
+{
+    // A mature coinbase of ours is the stake input
+    const CTransactionRef& stake_prev = m_coinbase_txns[0];
+    const uint256 prev_hash = stake_prev->GetHash();
+
+    CMutableTransaction cs;
+    cs.nTime = stake_prev->nTime + 1;
+    cs.vin.emplace_back(COutPoint(prev_hash, 0));
+    cs.vout.emplace_back(0, CScript()); // empty first output marks coinstake
+    cs.vout.emplace_back(stake_prev->vout[0].nValue + 1 * COIN, stake_prev->vout[0].scriptPubKey);
+    CTransactionRef cs_tx = MakeTransactionRef(cs);
+    BOOST_REQUIRE(cs_tx->IsCoinStake());
+
+    CBlock block; // its hash doesn't matter for the wallet here
+    block.vtx.push_back(cs_tx);
+
+    auto balance = [&] { return wallet->GetBalance().m_mine_trusted; };
+    auto is_spent = [&] {
+        auto locked_chain = m_chain->lock();
+        LOCK(wallet->cs_wallet);
+        return wallet->IsSpent(*locked_chain, prev_hash, 0);
+    };
+    auto set_conf = [&](CWalletTx::Status status, const uint256& block_hash) {
+        LOCK(cs_main);
+        LOCK(wallet->cs_wallet);
+        CWalletTx wtx(wallet.get(), cs_tx);
+        wtx.SetConf(status, block_hash, 1);
+        wallet->AddToWallet(wtx);
+        wallet->mapWallet.at(prev_hash).MarkDirty(); // as SyncTransaction() does
+    };
+
+    const CAmount balance_before = balance();
+    BOOST_CHECK(!is_spent());
+
+    // 1. Our block is connected: the input is spent, the stake is immature
+    set_conf(CWalletTx::Status::CONFIRMED, ::ChainActive().Tip()->GetBlockHash());
+    BOOST_CHECK(is_spent());
+    BOOST_CHECK_EQUAL(balance(), balance_before - stake_prev->vout[0].nValue);
+
+    // 2. Reorg: our block is disconnected
+    wallet->BlockDisconnected(block);
+    BOOST_CHECK(!is_spent());
+    BOOST_CHECK_EQUAL(balance(), balance_before);
+
+    // 3. Our block is back in the main chain: spent again
+    set_conf(CWalletTx::Status::CONFIRMED, ::ChainActive().Tip()->GetBlockHash());
+    BOOST_CHECK(is_spent());
+    BOOST_CHECK_EQUAL(balance(), balance_before - stake_prev->vout[0].nValue);
+
+    // 4. Restart on another branch: confirmed in a block not in the main chain
+    uint256 stale_hash;
+    {
+        LOCK(cs_main);
+        auto inserted = ::BlockIndex().emplace(GetRandHash(), new CBlockIndex);
+        BOOST_REQUIRE(inserted.second);
+        stale_hash = inserted.first->first;
+        inserted.first->second->phashBlock = &inserted.first->first;
+    }
+    set_conf(CWalletTx::Status::UNCONFIRMED, uint256());
+    set_conf(CWalletTx::Status::CONFIRMED, stale_hash);
+    BOOST_CHECK(!is_spent());
+    BOOST_CHECK_EQUAL(balance(), balance_before);
+}
+
 BOOST_FIXTURE_TEST_CASE(dummy_input_size_test, TestChain100Setup)
 {
     BOOST_CHECK_EQUAL(CalculateNestedKeyhashInputSize(false), DUMMY_NESTED_P2WPKH_INPUT_SIZE);
