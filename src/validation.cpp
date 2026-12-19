@@ -1153,9 +1153,7 @@ bool CChainState::IsInitialBlockDownload() const
     const int     nBlocksPerSec = 600000 / (5 * 60); // Optimistic assume, 5min for 600K chain
     const int64_t nUsecInSec    = 1000000LL;
     int64_t now = GetTimeMicros();
-    // regtest: no back-off; a fresh chain starts at a years-old genesis, which would keep the
-    // node in IBD (ignoring getheaders) for minutes after it has mined recent blocks
-    if(now < nextChecktime && Params().NetworkIDString() != "regtest")
+    if(now < nextChecktime)
         return true; // timio is not elapsed from previous full check
     nextChecktime = now;
     do {
@@ -1168,14 +1166,20 @@ bool CChainState::IsInitialBlockDownload() const
         break;
       }
       int64_t tdepth = now - nUsecInSec * (nMaxTipAge + m_chain.Tip()->GetBlockTime());
+      // Race of the physical clock against the downloaded blocks: one drop per each full check
+      rc4ok_addentropy(tdepth);
       if(tdepth > 0) {
         nextChecktime += tdepth / 600 / nBlocksPerSec;
         break;
       }
-      rc4ok_addentropy(tdepth);
       nextChecktime = 0; // Initial download ends
       LogPrintf("Leaving InitialBlockDownload (m_NextCheckTime set to 0)\n");
     } while(false);
+
+    // regtest: no back-off; a fresh chain starts at a years-old genesis, which would keep the
+    // node in IBD (ignoring getheaders) for minutes after it has mined recent blocks
+    if(nextChecktime > now && Params().NetworkIDString() == "regtest")
+      nextChecktime = now;
 
     m_NextCheckTime.store(nextChecktime, std::memory_order_relaxed);
     return !!nextChecktime;
