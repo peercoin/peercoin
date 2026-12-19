@@ -9,30 +9,15 @@
 #include <math.h>
 using namespace std;
 
-bool KernelRecord::showTransaction(bool isCoinbase, int depth)
-{
-    if (isCoinbase) {
-        if (depth < 2)
-            return false;
-    } else {
-        if (depth == 0)
-            return false;
-    }
-
-    return true;
-}
-
 /*
  * Decompose CWallet transaction to model kernel records.
  */
 vector<KernelRecord> KernelRecord::decomposeOutput(interfaces::Wallet& wallet, const interfaces::WalletTx& wtx)
 {
-    const Consensus::Params& params = Params().GetConsensus();
     vector<KernelRecord> parts;
     int64_t nTime = wtx.tx->nTime;
     uint256 hash = wtx.tx->GetHash();
     std::map<std::string, std::string> mapValue = wtx.value_map;
-    int nDayWeight = (min((GetAdjustedTime() - nTime), params.nStakeMaxAge) - params.nStakeMinAge) / 86400;
 
     int numBlocks;
     interfaces::WalletTxStatus status;
@@ -40,12 +25,13 @@ vector<KernelRecord> KernelRecord::decomposeOutput(interfaces::Wallet& wallet, c
     bool inMempool;
     wallet.getWalletTxDetails(hash, status, orderForm, inMempool, numBlocks);
 
-    if (showTransaction(wtx.is_coinbase, status.depth_in_main_chain)) {
+    // Only transactions in the main chain. The wallet notifies us when a tx gets into a block, not on
+    // each next confirmation, so any other minimal depth would hide the tx until restart.
+    if (status.depth_in_main_chain > 0) {
         for (size_t nOut = 0; nOut < wtx.tx->vout.size(); nOut++) {
             CTxOut txOut = wtx.tx->vout[nOut];
             if (wallet.txoutIsMine(txOut)) {
                 CTxDestination address;
-                uint64_t coinAge = max(txOut.nValue * nDayWeight / COIN, (int64_t)0);
                 // We add only mintable UTXOs into minting view list
                 // Don't add nonstandard or name UTXOs
                 txnouttype utxo_type = ExtractDestination(txOut.scriptPubKey, address);
@@ -58,7 +44,7 @@ vector<KernelRecord> KernelRecord::decomposeOutput(interfaces::Wallet& wallet, c
                 ) {
                     std::vector<interfaces::WalletTxOut> coins = wallet.getCoins({COutPoint(hash, nOut)});
                     bool isSpent = coins.size() >= 1 ? coins[0].is_spent : true;
-                    parts.push_back(KernelRecord(hash, nTime, EncodeDestination(address), txOut.nValue, nOut, isSpent, coinAge));
+                    parts.push_back(KernelRecord(hash, nTime, EncodeDestination(address), txOut.nValue, nOut, isSpent));
                 }
             }
         }
@@ -77,14 +63,18 @@ int64_t KernelRecord::getAge() const
     return (GetAdjustedTime() - nTime) / 86400;
 }
 
-double KernelRecord::getProbToMintStake(double difficulty, int timeOffset) const
+uint64_t KernelRecord::getCoinAge(int timeOffset) const
 {
     const Consensus::Params& params = Params().GetConsensus();
+    int dayWeight = (min((GetAdjustedTime() - nTime) + timeOffset, params.nStakeMaxAge) - params.nStakeMinAge) / 86400;
+    return max(nValue * dayWeight / COIN, (int64_t)0);
+}
+
+double KernelRecord::getProbToMintStake(double difficulty, int timeOffset) const
+{
     double maxTarget = pow(static_cast<double>(2), 224);
     double target = maxTarget / difficulty;
-    int dayWeight = (min((GetAdjustedTime() - nTime) + timeOffset, params.nStakeMaxAge) - params.nStakeMinAge) / 86400;
-    uint64_t coinAge = max(nValue * dayWeight / COIN, (int64_t)0);
-    return target * coinAge / pow(static_cast<double>(2), 256);
+    return target * getCoinAge(timeOffset) / pow(static_cast<double>(2), 256);
 }
 
 double KernelRecord::getProbToMintWithinNMinutes(double difficulty, int minutes)

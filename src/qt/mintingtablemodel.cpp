@@ -65,157 +65,63 @@ public:
      */
     QList<KernelRecord> cachedWallet;
 
+    /* Coins of this transaction to show: unspent outputs, ordered by output index.
+     */
+    std::vector<KernelRecord> unspentRecords(const interfaces::WalletTx& wtx)
+    {
+        std::vector<KernelRecord> records = KernelRecord::decomposeOutput(walletModel->wallet(), wtx);
+        records.erase(std::remove_if(records.begin(), records.end(),
+                      [](const KernelRecord& rec) { return rec.spent; }), records.end());
+        return records;
+    }
+
     /* Query entire wallet anew from core.
      */
     void refreshWallet()
     {
         cachedWallet.clear();
         for(const auto& wtx : walletModel->wallet().getWalletTxs()) {
-            std::vector<KernelRecord> txList = KernelRecord::decomposeOutput(walletModel->wallet(), wtx);
-
-            int numBlocks;
-            interfaces::WalletTxStatus status;
-            interfaces::WalletOrderForm orderForm;
-            bool inMempool;
-            walletModel->wallet().getWalletTxDetails(wtx.tx->GetHash(), status, orderForm, inMempool, numBlocks);
-
-            if(KernelRecord::showTransaction(wtx.is_coinbase, status.depth_in_main_chain))
-                for(const KernelRecord& kr : txList) {
-                    if(!kr.spent) {
-                        cachedWallet.append(kr);
-                    }
-                }
+            for(const KernelRecord& rec : unspentRecords(wtx))
+                cachedWallet.append(rec);
         }
     }
 
     /* Update our model of the wallet incrementally, to synchronize our model of the wallet
        with that of the core.
 
-       Call with transaction that was added, removed or changed.
+       Call with transaction that was added, removed or changed, or whose outputs were spent
+       or released. Rows of this transaction are brought to its current state in the wallet,
+       so it does not matter what exactly has happened, nor how many times we are called.
      */
-    void updateWallet(const uint256 &hash, int status)
+    void updateWallet(const uint256 &hash)
     {
-        LogPrintf("minting updateWallet %s %i\n", hash.ToString(), status);
+        std::vector<KernelRecord> records;
+        auto wtx = walletModel->wallet().getWalletTx(hash);
+        if(wtx.tx)
+            records = unspentRecords(wtx);
+
+        int row = std::lower_bound(cachedWallet.begin(), cachedWallet.end(), hash, TxLessThan()) - cachedWallet.begin();
+        auto isOurRow = [&] { return row < cachedWallet.size() && cachedWallet.at(row).hash == hash; };
+        auto removeRow = [&] {
+            parent->beginRemoveRows(QModelIndex(), row, row);
+            cachedWallet.removeAt(row);
+            parent->endRemoveRows();
+        };
+
+        for(const KernelRecord& rec : records)
         {
-            // Find transaction in wallet
-            auto wtx = walletModel->wallet().getWalletTx(hash);
-            bool inWallet = wtx.tx ? true : false;
-
-            // Find bounds of this transaction in model
-            QList<KernelRecord>::iterator lower = std::lower_bound(
-                cachedWallet.begin(), cachedWallet.end(), hash, TxLessThan());
-            QList<KernelRecord>::iterator upper = std::upper_bound(
-                cachedWallet.begin(), cachedWallet.end(), hash, TxLessThan());
-            int lowerIndex = (lower - cachedWallet.begin());
-            int upperIndex = (upper - cachedWallet.begin());
-            bool inModel = (lower != upper);
-
-            // Determine whether to show transaction or not
-            bool showTransaction = false;
-            if (inWallet) {
-                int numBlocks;
-                interfaces::WalletTxStatus status;
-                interfaces::WalletOrderForm orderForm;
-                bool inMempool;
-                walletModel->wallet().getWalletTxDetails(wtx.tx->GetHash(), status, orderForm, inMempool, numBlocks);
-
-                showTransaction = KernelRecord::showTransaction(wtx.is_coinbase, status.depth_in_main_chain);
-            }
-
-            if(status == CT_UPDATED)
+            while(isOurRow() && cachedWallet.at(row).idx < rec.idx)
+                removeRow();
+            if(!isOurRow() || cachedWallet.at(row).idx != rec.idx)
             {
-                if(showTransaction && !inModel)
-                    status = CT_NEW; /* Not in model, but want to show, treat as new */
-                if(!showTransaction && inModel)
-                    status = CT_DELETED; /* In model, but want to hide, treat as deleted */
+                parent->beginInsertRows(QModelIndex(), row, row);
+                cachedWallet.insert(row, rec);
+                parent->endInsertRows();
             }
-
-            LogPrintf("   inWallet=%i inModel=%i Index=%i-%i showTransaction=%i derivedStatus=%i\n",
-                     inWallet, inModel, lowerIndex, upperIndex, showTransaction, status);
-
-            switch(status)
-            {
-            case CT_NEW:
-                if(inModel)
-                {
-                    LogPrintf("Warning: updateWallet: Got CT_NEW, but transaction is already in model\n");
-                    break;
-                }
-                if(!inWallet)
-                {
-                    LogPrintf("Warning: updateWallet: Got CT_NEW, but transaction is not in wallet\n");
-                    break;
-                }
-                if(showTransaction)
-                {
-                    // Added -- insert at the right position
-                    std::vector<KernelRecord> toInsert =
-                            KernelRecord::decomposeOutput(walletModel->wallet(), wtx);
-                    if(toInsert.size() != 0) /* only if something to insert */
-                    {
-                        parent->beginInsertRows(QModelIndex(), lowerIndex, lowerIndex+toInsert.size()-1);
-                        int insert_idx = lowerIndex;
-                        for (const KernelRecord &rec : toInsert)
-                        {
-                            if(!rec.spent)
-                            {
-                                cachedWallet.insert(insert_idx, rec);
-                                insert_idx += 1;
-                            }
-                        }
-                        parent->endInsertRows();
-                    }
-                }
-                break;
-            case CT_DELETED:
-                if(!inModel)
-                {
-                    LogPrintf("Warning: updateWallet: Got CT_DELETED, but transaction is not in model\n");
-                    break;
-                }
-                // Removed -- remove entire transaction from table
-                parent->beginRemoveRows(QModelIndex(), lowerIndex, upperIndex-1);
-                cachedWallet.erase(lower, upper);
-                parent->endRemoveRows();
-                break;
-            case CT_UPDATED:
-                // Updated -- remove spent coins from table
-                std::vector<KernelRecord> toCheck = KernelRecord::decomposeOutput(walletModel->wallet(), wtx);
-                if(!toCheck.empty())
-                {
-                    for(const KernelRecord &rec : toCheck)
-                    {
-                        if(rec.spent)
-                        {
-                            for(int i = lowerIndex; i < upperIndex; i++)
-                            {
-                                if(i>=cachedWallet.size())
-                                {
-                                    LogPrintf("updateWallet: cachedWallet is smaller than expected, access item %d not in size %d\n", i, cachedWallet.size());
-                                    break;
-                                }
-                                KernelRecord cachedRec = cachedWallet.at(i);
-                                if((rec.address == cachedRec.address)
-                                   && (rec.nValue == cachedRec.nValue)
-                                   && (rec.idx == cachedRec.idx))
-                                {
-                                    if(i>=cachedWallet.size())
-                                    {
-                                        LogPrintf("updateWallet: cachedWallet is smaller than expected, remove item %d not in size %d\n", i, cachedWallet.size());
-                                        break;
-                                    }
-                                    parent->beginRemoveRows(QModelIndex(), i, i);
-                                    cachedWallet.removeAt(i);
-                                    parent->endRemoveRows();
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-            }
+            row++;
         }
+        while(isOurRow())
+            removeRow();
     }
 
     int size()
@@ -303,6 +209,8 @@ MintingTableModel::MintingTableModel(WalletModel *parent) :
 	columns[CoinDay] = tr("CoinDay");
 	columns[MintProbability] = tr("MintProbability");
 
+    // Subscribe first, so changes made during refreshWallet() are not lost
+    m_handler_transaction_changed = walletModel->wallet().handleTransactionChanged(std::bind(NotifyTransactionChanged, this, std::placeholders::_1, std::placeholders::_2));
     priv->refreshWallet();
 
     QTimer *timer = new QTimer(this);
@@ -310,7 +218,6 @@ MintingTableModel::MintingTableModel(WalletModel *parent) :
     timer->start(MODEL_UPDATE_DELAY);
 
     connect(walletModel->getOptionsModel(), SIGNAL(displayUnitChanged(int)), this, SLOT(updateDisplayUnit()));
-    m_handler_transaction_changed = walletModel->wallet().handleTransactionChanged(std::bind(NotifyTransactionChanged, this, std::placeholders::_1, std::placeholders::_2));
 }
 
 MintingTableModel::~MintingTableModel()
@@ -324,7 +231,8 @@ void MintingTableModel::updateTransaction(const QString &hash, int status)
     uint256 updated;
     updated.SetHex(hash.toStdString());
 
-    priv->updateWallet(updated, status);
+    Q_UNUSED(status);
+    priv->updateWallet(updated);
     if(mintingProxyModel != NULL)
         mintingProxyModel->invalidate(); // Force deletion of empty rows
 }
@@ -415,7 +323,7 @@ QVariant MintingTableModel::data(const QModelIndex &index, int role) const
         case Age:
             return qint64(rec->getAge());
         case CoinDay:
-            return qint64(rec->coinAge);
+            return qint64(rec->getCoinAge());
         case Balance:
             return qint64(rec->nValue);
         case MintProbability:
@@ -491,7 +399,7 @@ QString MintingTableModel::formatTxHash(const KernelRecord *wtx) const
 
 QString MintingTableModel::formatTxCoinDay(const KernelRecord *wtx) const
 {
-    return QString::number(wtx->coinAge);
+    return QString::number(wtx->getCoinAge());
 }
 
 QString MintingTableModel::formatTxAge(const KernelRecord *wtx) const
