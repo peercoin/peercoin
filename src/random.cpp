@@ -763,6 +763,9 @@ static rc4ok *rc4ok_acquire() noexcept {
             else
                 std::this_thread::yield(); // owner may be preempted
         } while(rc4ok_word.load(std::memory_order_relaxed) & 1);
+        // Lost the race: the spin count is its outcome (threads, scheduler),
+        // so mix it in. Lock-free, as always: we do not own the context here.
+        rc4ok_addentropy(n);
     }
 } // rc4ok_acquire
 
