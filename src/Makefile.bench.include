@@ -23,8 +23,6 @@ bench_bench_bitcoin_SOURCES = \
   bench/duplicate_inputs.cpp \
   bench/examples.cpp \
   bench/rollingbloom.cpp \
-  bench/chacha20.cpp \
-  bench/chacha_poly_aead.cpp \
   bench/crypto_hash.cpp \
   bench/ccoins_caching.cpp \
   bench/gcs_filter.cpp \
@@ -37,7 +35,6 @@ bench_bench_bitcoin_SOURCES = \
   bench/base58.cpp \
   bench/bech32.cpp \
   bench/lockedpool.cpp \
-  bench/poly1305.cpp \
   bench/prevector.cpp \
   test/setup_common.h \
   test/setup_common.cpp \
