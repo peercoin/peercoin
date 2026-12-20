@@ -1,5 +1,6 @@
 #include <kernelrecord.h>
 
+#include <kernel.h>
 #include <wallet/wallet.h>
 #include <base58.h>
 #include <timedata.h>
@@ -66,8 +67,10 @@ int64_t KernelRecord::getAge() const
 uint64_t KernelRecord::getCoinAge(int timeOffset) const
 {
     const Consensus::Params& params = Params().GetConsensus();
-    int dayWeight = (min((GetAdjustedTime() - nTime) + timeOffset, params.nStakeMaxAge) - params.nStakeMinAge) / 86400;
-    return max(nValue * dayWeight / COIN, (int64_t)0);
+    const int64_t nTimeTx = GetAdjustedTime() + timeOffset;
+    if (nTimeTx - nTime < params.nStakeMinAge)
+        return 0; // can't mint yet
+    return GetCoinDayWeight(nValue, nTime, nTimeTx, params).GetLow64();
 }
 
 double KernelRecord::getProbToMintStake(double difficulty, int timeOffset) const

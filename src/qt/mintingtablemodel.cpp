@@ -239,9 +239,10 @@ void MintingTableModel::updateTransaction(const QString &hash, int status)
 
 void MintingTableModel::updateAge()
 {
-    Q_EMIT dataChanged(index(0, Age), index(priv->size()-1, Age));
-    Q_EMIT dataChanged(index(0, CoinDay), index(priv->size()-1, CoinDay));
-    Q_EMIT dataChanged(index(0, MintProbability), index(priv->size()-1, MintProbability));
+    if(priv->size() == 0)
+        return;
+    // All columns: the background color of the whole row depends on the age too
+    Q_EMIT dataChanged(index(0, 0), index(priv->size()-1, ColCount-1));
 }
 WalletModel *walletModel;
 void MintingTableModel::setMintingProxyModel(MintingFilterProxy *mintingProxy)
@@ -331,13 +332,13 @@ QVariant MintingTableModel::data(const QModelIndex &index, int role) const
         }
         break;
       case Qt::BackgroundRole:
-        int minAge = params.nStakeMinAge / 60 / 60 / 24;
+        // By coin-days, like the CoinDay column: a coin without them can't mint
         int maxAge = params.nStakeMaxAge / 60 / 60 / 24;
-        if(rec->getAge() < minAge)
+        if(rec->getCoinAge() == 0)
         {
             return COLOR_MINT_YOUNG;
         }
-        else if (rec->getAge() >= minAge && rec->getAge() < maxAge)
+        else if (rec->getAge() < maxAge)
         {
             return COLOR_MINT_MATURE;
         }
