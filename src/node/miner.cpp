@@ -303,6 +303,10 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
 
     pblock->nTime = TicksSinceEpoch<std::chrono::seconds>(GetAdjustedTime());
     m_lock_time_cutoff = pindexPrev->GetMedianTimePast();
+    // peercoin: a transaction may not be timestamped after its block, and the
+    // time of a proof-of-stake block is fixed to the coinstake time, so do not
+    // select transactions that would push the block time past it.
+    m_tx_time_cutoff = pblock->IsProofOfStake() ? int64_t{pblock->vtx[1]->nTime} : pblock->GetBlockTime();
 
     if (m_mempool) {
         LOCK(m_mempool->cs);
@@ -379,6 +383,10 @@ bool BlockAssembler::TestChunkTransactions(const std::vector<CTxMemPoolEntryRef>
 {
     for (const auto tx : txs) {
         if (!IsFinalTx(tx.get().GetTx(), nHeight, m_lock_time_cutoff)) {
+            return false;
+        }
+        // peercoin: timestamp limit
+        if (int64_t{tx.get().GetTx().nTime} > m_tx_time_cutoff) {
             return false;
         }
     }
