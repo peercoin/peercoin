@@ -4059,6 +4059,10 @@ bool CWallet::CreateCoinStake(ChainstateManager& chainman, CWallet* pwallet, uns
                     if (bDebug)
                         LogPrintf("timestamp within nSearchInterval, using coinstake\n");
                     CMutableTransaction presigned(*txn);
+                    // peercoin: v3 transactions do not serialize nTime, so the imported
+                    // coinstake carries none. Restore the scheduled time, which becomes
+                    // the block time and therefore the kernel time peers validate.
+                    if (presigned.nTime == 0) presigned.nTime = timestamp;
                     txNew = presigned;
                     return true;
                 }
