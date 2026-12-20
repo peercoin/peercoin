@@ -4,6 +4,9 @@
 #ifndef PPCOIN_KERNEL_H
 #define PPCOIN_KERNEL_H
 
+#include <amount.h>
+#include <arith_uint256.h>
+
 #include <stdint.h>
 #include <memory>
 
@@ -15,6 +18,8 @@ class uint256;
 class CWallet;
 class CMutableTransaction;
 
+namespace Consensus { struct Params; }
+
 class CTransaction;
 typedef std::shared_ptr<const CTransaction> CTransactionRef;
 
@@ -24,6 +29,10 @@ static const int MODIFIER_INTERVAL_RATIO = 3;
 
 // Compute the hash modifier for proof-of-stake
 bool ComputeNextStakeModifier(const CBlockIndex* pindexCurrent, uint64_t& nStakeModifier, bool& fGeneratedStakeModifier);
+
+// Coin-days of an output: its weight in the kernel hash target. Used by consensus and by the minting view.
+// The output must have reached the min age at nTimeTx, the caller checks it.
+arith_uint256 GetCoinDayWeight(CAmount nValueIn, int64_t nTimeTxPrev, unsigned int nTimeTx, const Consensus::Params& params);
 
 // Check kernel hash target and coinstake signature
 // Sets hashProofOfStake on success return
