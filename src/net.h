@@ -189,7 +189,6 @@ extern GlobalMutex g_maplocalhost_mutex;
 static const int32_t MAX_CONSECUTIVE_POS_HEADERS = 1000; // peercoin: PoS spam guard
 static const unsigned int POW_HEADER_COOLING = 70;
 extern std::map<CNetAddr, int32_t> mapPoSTemperature;
-extern std::set<std::pair<COutPoint, unsigned int>> setStakeSeen;
 extern std::map<CNetAddr, LocalServiceInfo> mapLocalHost GUARDED_BY(g_maplocalhost_mutex);
 
 extern const std::string NET_MESSAGE_TYPE_OTHER;
